@@ -22,7 +22,6 @@ MAX_AGE = timedelta(hours=2)
 
 MAIN_KEY = "SJC/mieng"
 KEYS = ["SJC/mieng", "SJC/nhan", "PNJ/mieng", "PNJ/nhan", "DOJI/mieng", "DOJI/nhan"]
-PRODUCT_LABELS = {"mieng": "Vàng miếng SJC", "nhan": "Nhẫn 9999"}
 
 PNJ_URL = "https://edge-api.pnj.io/ecom-frontend/v1/get-gold-price?zone=00"
 GIAVANG_URL = "https://giavang.org/"
@@ -34,8 +33,11 @@ Fetch = Callable[..., bytes]
 
 
 def label(key: str) -> str:
+    """Tên đọc tự nhiên: 'vàng miếng SJC', 'vàng miếng SJC tại PNJ', 'nhẫn 9999 DOJI'."""
     brand, product = key.split("/")
-    return f"{brand} · {PRODUCT_LABELS[product]}"
+    if product == "mieng":
+        return "vàng miếng SJC" if brand == "SJC" else f"vàng miếng SJC tại {brand}"
+    return f"nhẫn 9999 {brand}"
 
 
 @dataclass(frozen=True)
@@ -208,12 +210,17 @@ def _cross_check(loaded: dict[str, list[Quote]]) -> list[str]:
     if "PNJ" not in loaded or "giavang.org" not in loaded:
         return []
     own = {q.key: q for q in loaded["PNJ"]}
-    diffs = [f"{label(q.key)} {q.sell:,} so với PNJ {own[q.key].sell:,}".replace(",", ".")
-             for q in loaded["giavang.org"]
-             if q.key in own and (q.buy, q.sell) != (own[q.key].buy, own[q.key].sell)]
+    diffs = []
+    for q in loaded["giavang.org"]:
+        ref = own.get(q.key)
+        if ref is None or (q.buy, q.sell) == (ref.buy, ref.sell):
+            continue
+        side, got, want = ("bán", q.sell, ref.sell) if q.sell != ref.sell else ("mua", q.buy, ref.buy)
+        diffs.append(f"{label(q.key)} {side} {got:,} thay vì {want:,}".replace(",", "."))
     if not diffs:
         return []
-    return [f"giavang.org đang lệch với bảng giá PNJ ({'; '.join(diffs)}): giá SJC/DOJI có thể chưa cập nhật"]
+    return [f"giavang.org đang lệch với bảng giá của PNJ ({'; '.join(diffs)}), "
+            "nên giá SJC và DOJI có thể chưa cập nhật"]
 
 
 def fetch_snapshot(fetch: Fetch = http_get, now: datetime | None = None) -> Snapshot:

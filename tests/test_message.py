@@ -26,33 +26,65 @@ def sample() -> Snapshot:
 
 
 class FormatTest(unittest.TestCase):
-    def test_numbers(self):
+    def test_numbers_and_times(self):
         self.assertEqual(message.money(136_000_000), "136.000.000")
-        self.assertEqual(message.signed(-300_000), "-300.000")
-        self.assertEqual(message.signed(0), "0")
-        self.assertEqual(message.percent(500_000, 135_500_000), "+0,37%")
         self.assertEqual(message.usd(3650.0), "3.650,0")
-        self.assertEqual(message.when(NOW), "10:07 T2 30/11/2026")
+        self.assertEqual(message.mark(136_500_000, 136_000_000), "▲500.000")
+        self.assertEqual(message.mark(135_700_000, 136_000_000), "▼300.000")
+        self.assertEqual(message.mark(136_000_000, 136_000_000), "")
+        self.assertEqual(message.moved(135_700_000, 136_000_000), "giảm 300.000")
+        self.assertEqual(message.when(NOW), "10:07 thứ Hai 30/11")
+        self.assertEqual(message.since(datetime(2026, 11, 30, 9, 0, tzinfo=VN_TZ), NOW), "09:00")
+        self.assertEqual(message.since(datetime(2026, 11, 29, 13, 54, tzinfo=VN_TZ), NOW), "13:54 Chủ nhật 29/11")
+
+
+class BoardTest(unittest.TestCase):
+    def test_columns_line_up_and_only_moved_prices_get_a_mark_line(self):
+        snap = Snapshot(NOW, {
+            "SJC/mieng": Quote("SJC/mieng", 131_500_000, 136_500_000, "x", NOW),
+            "DOJI/mieng": Quote("DOJI/mieng", 131_000_000, 136_000_000, "x", NOW),
+            "PNJ/nhan": Quote("PNJ/nhan", 127_500_000, 133_400_000, "x", NOW),
+        })
+        base = {"SJC/mieng": [131_000_000, 136_000_000], "DOJI/mieng": [131_000_000, 136_000_000],
+                "PNJ/nhan": [127_500_000, 133_700_000]}
+        self.assertEqual(message.board(snap, base), (
+            "<pre>"
+            "Vàng miếng   Mua          Bán\n"
+            "SJC  131.500.000  136.500.000\n"
+            "        ▲500.000     ▲500.000\n"
+            "DOJI 131.000.000  136.000.000\n"
+            "\n"
+            "Nhẫn 9999    Mua          Bán\n"
+            "PNJ  127.500.000  133.400.000\n"
+            "                     ▼300.000"
+            "</pre>"))
+
+    def test_fits_a_phone_screen(self):
+        text = message.board(sample()).removeprefix("<pre>").removesuffix("</pre>")
+        self.assertLessEqual(max(len(line) for line in text.splitlines()), 29)
 
 
 class RenderTest(unittest.TestCase):
     def test_test_message_has_all_required_fields(self):
         text = message.render_test(sample(), Config(limits=parse_limits("SJC miếng bán >= 140.000.000")))
         for part in [
-            "SJC · Vàng miếng SJC",
-            "Mua: 131.500.000",
-            "Bán: 136.500.000",
-            "Chênh mua–bán: 5.000.000",
+            "🔎 <b>Giá vàng lúc 10:07 thứ Hai 30/11</b>",
+            "Vàng miếng   Mua          Bán",
+            "SJC  131.500.000  136.500.000",
             "Đơn vị: đồng/lượng",
-            "10:07 T2 30/11/2026",
-            "3.650,0 USD/ounce",
+            "Chênh mua–bán vàng miếng SJC: 5.000.000",
+            "Thế giới: 3.650,0 USD/ounce",
             "Quy đổi: 114.548.000 đ/lượng",
-            "SJC bán ra cao hơn thế giới: +21.952.000",
-            "Ngưỡng giá: SJC · Vàng miếng SJC bán ≥ 140.000.000",
-            "Báo khi SJC miếng đổi từ 200.000đ",
-            "giavang.org lấy lúc 10:07 30/11",
+            "Vàng miếng SJC cao hơn thế giới: 21.952.000 (19,2%)",
+            "<blockquote expandable>",
+            "giavang.org: lấy lúc 10:07 thứ Hai 30/11",
+            "Báo khi giá vàng miếng SJC đổi từ 200.000 đồng",
+            "Ngưỡng giá: vàng miếng SJC bán ≥ 140.000.000",
         ]:
             self.assertIn(part, text)
+
+    def test_first_line_is_the_headline(self):
+        self.assertTrue(message.render_test(sample(), Config()).startswith("🔎 <b>Giá vàng lúc"))
 
     def test_source_errors_are_html_escaped(self):
         text = message.render_test(sample(), Config())
@@ -63,22 +95,21 @@ class RenderTest(unittest.TestCase):
         base = {"taken_at": "2026-11-30T09:00:00+07:00",
                 "quotes": {"SJC/mieng": [131_000_000, 136_000_000]}, "world_usd": 3640.0}
         text = message.render_test(sample(), Config(), base)
-        self.assertIn("So với lần báo trước lúc 09:00 T2 30/11/2026", text)
-        self.assertIn("Mua: 131.500.000 ▲ +500.000 (+0,38%)", text)
-        self.assertIn("Bán: 136.500.000 ▲ +500.000 (+0,37%)", text)
-        self.assertIn("3.650,0 USD/ounce ▲ +10,0 so với lần báo trước", text)
+        self.assertIn("▲/▼ so với lần báo lúc 09:00\n", text)
+        self.assertIn("SJC  131.500.000  136.500.000\n        ▲500.000     ▲500.000", text)
+        self.assertIn("Thế giới: 3.650,0 USD/ounce ▲10,0", text)
 
-    def test_test_message_unchanged_price_shows_zero(self):
+    def test_test_message_says_when_nothing_changed(self):
         base = {"taken_at": "2026-11-30T09:00:00+07:00",
                 "quotes": {"SJC/mieng": [131_500_000, 136_500_000]}, "world_usd": 3650.0}
         text = message.render_test(sample(), Config(), base)
-        self.assertIn("Mua: 131.500.000 = 0", text)
-        self.assertIn("Bán: 136.500.000 = 0", text)
+        self.assertIn("▲/▼ so với lần báo lúc 09:00: giá chưa đổi", text)
+        self.assertNotIn("▲", message.board(sample(), base["quotes"]))
 
     def test_test_message_without_state(self):
         text = message.render_test(sample(), Config())
         self.assertIn("Chưa có lần báo nào trước đó để so sánh", text)
-        self.assertNotIn("▲", text)
+        self.assertNotIn("▲", message.board(sample()))
 
     def test_freshness_notes_are_shown(self):
         snap = sample()
@@ -94,7 +125,7 @@ class RenderTest(unittest.TestCase):
     def test_missing_world_is_stated(self):
         snap = sample()
         snap.world = None
-        self.assertIn("không lấy được lần này", message.render_test(snap, Config()))
+        self.assertIn("Chưa lấy được giá thế giới lần này", message.render_test(snap, Config()))
 
 
 class TestModeTest(unittest.TestCase):
@@ -116,7 +147,7 @@ class TestModeTest(unittest.TestCase):
                 gold.main(["gold.py", "test"])
             self.assertEqual(path.read_bytes(), before)
         self.assertEqual(len(sent), 1)
-        self.assertIn("Bán: 136.500.000 ▲ +500.000", sent[0])
+        self.assertIn("▲500.000", sent[0])
 
 
 class ConfigTest(unittest.TestCase):

@@ -109,7 +109,7 @@ class FetchSnapshotTest(unittest.TestCase):
         lagging = fixture("giavang_org.html").replace(b"133.700", b"133.200")
         snap = fetch_snapshot(fake_fetch({sources.GIAVANG_URL: lagging}), now=at("2026-11-29 10:00"))
         self.assertEqual(len(snap.notes), 1)
-        self.assertIn("PNJ · Nhẫn 9999 133.200.000 so với PNJ 133.700.000", snap.notes[0])
+        self.assertIn("nhẫn 9999 PNJ bán 133.200.000 thay vì 133.700.000", snap.notes[0])
         self.assertEqual(snap.quotes["PNJ/nhan"].sell, 133_700_000)  # vẫn dùng giá gốc của PNJ
 
     def test_falls_back_to_vnappmob_when_aggregator_fails(self):

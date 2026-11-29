@@ -58,9 +58,9 @@ class ChangeAlertTest(unittest.TestCase):
         d = run(snap("2026-11-30 09:30", shift=200_000))
         self.assertEqual(kinds(d), ["change"])
         first_line = d.messages[0].text.splitlines()[0]
-        self.assertEqual(first_line, "📈 <b>SJC · Vàng miếng SJC bán 136.200.000 ▲ +200.000</b>")
-        self.assertIn("Bán: 136.200.000 ▲ +200.000 (+0,15%)", d.messages[0].text)
-        self.assertIn("lần báo trước lúc 09:00 T2 30/11/2026", d.messages[0].text)
+        self.assertEqual(first_line, "📈 <b>Vàng miếng SJC bán 136.200.000, tăng 200.000</b>")
+        self.assertIn("SJC  131.200.000  136.200.000\n        ▲200.000     ▲200.000", d.messages[0].text)
+        self.assertIn("▲/▼ so với lần báo lúc 09:00", d.messages[0].text)
         self.assertEqual(kinds(run(snap("2026-11-30 09:45", shift=300_000))), [])
 
     def test_drop_is_reported_down(self):
@@ -68,7 +68,7 @@ class ChangeAlertTest(unittest.TestCase):
         run(snap("2026-11-30 09:00"))
         d = run(snap("2026-11-30 09:15", shift=-500_000))
         self.assertIn("📉", d.messages[0].text)
-        self.assertIn("▼ -500.000", d.messages[0].text)
+        self.assertIn("▼500.000", d.messages[0].text)
 
     def test_only_sjc_bar_triggers_change_alert(self):
         run = RunSequence()
@@ -79,14 +79,14 @@ class ChangeAlertTest(unittest.TestCase):
                      PNJ_nhan=(127_500_000, 134_500_000)))
         self.assertEqual(kinds(d), ["change"])
         # Các loại vàng khác vẫn hiện mức thay đổi so với lần báo trước.
-        self.assertIn("Bán: 134.500.000 ▲ +800.000", d.messages[0].text)
+        self.assertIn("PNJ  127.500.000  134.500.000\n" + " " * 21 + "▲800.000", d.messages[0].text)
 
     def test_buy_only_move_leads_with_buy_price(self):
         run = RunSequence()
         run(snap("2026-11-30 09:00"))
         d = run(snap("2026-11-30 09:15", SJC_mieng=(130_700_000, 136_000_000)))
         self.assertEqual(d.messages[0].text.splitlines()[0],
-                         "📉 <b>SJC · Vàng miếng SJC mua 130.700.000 ▼ -300.000</b>")
+                         "📉 <b>Vàng miếng SJC mua 130.700.000, giảm 300.000</b>")
 
     def test_threshold_is_configurable(self):
         run = RunSequence(Config(change_threshold=1_000_000))
@@ -108,17 +108,17 @@ class PriceLimitTest(unittest.TestCase):
         run(snap("2026-11-30 09:00"))
         d = run(snap("2026-11-30 09:15", SJC_mieng=(131_000_000, 136_500_000)))
         self.assertEqual(kinds(d), ["change"])
-        self.assertIn("SJC · Vàng miếng SJC bán 136.500.000 đã chạm ngưỡng ≥ 136.500.000", d.messages[0].text)
+        self.assertIn("Vàng miếng SJC bán 136.500.000, đã lên tới ngưỡng 136.500.000", d.messages[0].text)
         self.assertEqual(kinds(run(snap("2026-11-30 09:30", SJC_mieng=(131_000_000, 136_500_000)))), [])
         run(snap("2026-11-30 09:45"))
         d = run(snap("2026-11-30 10:00", SJC_mieng=(131_000_000, 136_600_000)))
-        self.assertIn("đã chạm ngưỡng ≥ 136.500.000", d.messages[0].text)
+        self.assertIn("đã lên tới ngưỡng 136.500.000", d.messages[0].text)
 
     def test_lower_limit(self):
         run = RunSequence(with_limits("SJC miếng bán <= 135.000.000"))
         run(snap("2026-11-30 09:00"))
         d = run(snap("2026-11-30 09:15", SJC_mieng=(130_000_000, 135_000_000)))
-        self.assertIn("đã chạm ngưỡng ≤ 135.000.000", d.messages[0].text)
+        self.assertIn("đã xuống tới ngưỡng 135.000.000", d.messages[0].text)
 
     def test_ring_and_buy_price_limits(self):
         run = RunSequence(with_limits("SJC nhẫn mua <= 130.000.000\nPNJ nhẫn bán >= 134.000.000"))
@@ -126,16 +126,16 @@ class PriceLimitTest(unittest.TestCase):
         d = run(snap("2026-11-30 09:15", SJC_nhan=(130_000_000, 135_000_000)))
         self.assertEqual(kinds(d), ["change"])
         text = d.messages[0].text
-        self.assertTrue(text.startswith("🚨 <b>SJC · Nhẫn 9999 mua 130.000.000 đã chạm ngưỡng ≤ 130.000.000</b>"))
+        self.assertTrue(text.startswith("🚨 <b>Nhẫn 9999 SJC mua 130.000.000, đã xuống tới ngưỡng 130.000.000</b>"))
         self.assertNotIn("📈", text)  # vàng miếng SJC không đổi
         d = run(snap("2026-11-30 09:30", SJC_nhan=(130_000_000, 135_000_000), PNJ_nhan=(127_800_000, 134_000_000)))
-        self.assertIn("PNJ · Nhẫn 9999 bán 134.000.000 đã chạm ngưỡng ≥ 134.000.000", d.messages[0].text)
-        self.assertNotIn("SJC · Nhẫn 9999 mua 130.000.000 đã chạm", d.messages[0].text)
+        self.assertIn("Nhẫn 9999 PNJ bán 134.000.000, đã lên tới ngưỡng 134.000.000", d.messages[0].text)
+        self.assertNotIn("Nhẫn 9999 SJC mua 130.000.000, đã xuống", d.messages[0].text)
 
     def test_already_beyond_limit_on_first_run(self):
         d = RunSequence(with_limits("SJC miếng bán >= 130.000.000"))(snap("2026-11-30 09:00"))
         self.assertEqual(kinds(d), ["start"])
-        self.assertIn("đã chạm ngưỡng ≥ 130.000.000", d.messages[0].text)
+        self.assertIn("đã lên tới ngưỡng 130.000.000", d.messages[0].text)
 
     def test_removed_limits_are_forgotten(self):
         run = RunSequence(with_limits("SJC miếng bán >= 130.000.000"))
@@ -175,10 +175,11 @@ class DailySummaryTest(unittest.TestCase):
         d = run(snap("2026-11-30 18:00", shift=100_000))
         self.assertEqual(kinds(d), ["summary"])
         text = d.messages[0].text
-        self.assertIn("Tổng kết giá vàng T2 30/11/2026", text)
-        self.assertIn("Bán: 136.100.000 · trong ngày ▲ +100.000 (+0,07%)", text)
-        self.assertIn("Bán cao nhất / thấp nhất: 136.400.000 / 136.000.000", text)
-        self.assertIn("đã gửi 2 cảnh báo", text)  # 11:00 (+400k) và 17:45 (-300k so với 11:00)
+        self.assertIn("Tổng kết giá vàng thứ Hai 30/11/2026", text)
+        self.assertIn("Vàng miếng SJC bán 136.100.000, tăng 100.000 so với đầu ngày", text)
+        self.assertIn("SJC  131.100.000  136.100.000\n        ▲100.000     ▲100.000", text)
+        self.assertIn("cao nhất 136.400.000, thấp nhất 136.000.000", text)
+        self.assertIn("Hôm nay có 2 lần báo giá", text)  # 11:00 (+400k) và 17:45 (-300k so với 11:00)
         self.assertEqual(kinds(run(snap("2026-11-30 18:15", shift=100_000))), [])
 
     def test_new_day_resets_stats(self):
@@ -198,7 +199,7 @@ class MissingDataTest(unittest.TestCase):
         self.assertEqual(kinds(run(snap("2026-11-30 09:15", drop=("DOJI/nhan",), world=False))), [])
         d = run(snap("2026-11-30 09:30", drop=("DOJI/nhan",), world=False))
         self.assertEqual(kinds(d), ["missing"])
-        self.assertIn("DOJI · Nhẫn 9999, Vàng thế giới", d.messages[0].text)
+        self.assertIn("Không lấy được nhẫn 9999 DOJI, giá thế giới", d.messages[0].text)
         self.assertEqual(kinds(run(snap("2026-11-30 09:45", drop=("DOJI/nhan",), world=False))), [])
         d = run(snap("2026-11-30 10:00"))
         self.assertEqual(kinds(d), ["recovered"])

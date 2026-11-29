@@ -168,7 +168,7 @@ def _price(st: dict, snap: Snapshot, current: dict[str, list[int]], cfg: Config)
     }
     if base is None:
         st["baseline"] = new_base
-        return [Message("start", message.render_start(snap, hits))]
+        return [Message("start", message.render_start(snap, hits, cfg))]
 
     moves = []
     for key in cfg.change_keys:
