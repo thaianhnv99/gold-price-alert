@@ -1,4 +1,12 @@
-"""Alert message module: turn a Snapshot (plus what was sent before) into Telegram HTML text."""
+"""Alert message module: turn a Snapshot (plus what was sent before) into Telegram HTML text.
+
+Every price message has the same shape, so the eye learns where to look:
+  headline        the line the phone notification shows
+  context         when, and what ▲/▼ is compared against
+  price board     <pre> table like a gold shop board; a ▲/▼ line appears only under a price that moved
+  facts           unit, SJC bar spread, world price, freshness warnings
+  details         sources, source errors and settings, folded in an expandable quote
+"""
 
 from __future__ import annotations
 
@@ -11,39 +19,48 @@ from sources import KEYS, MAIN_KEY, VN_TZ, Snapshot, label
 if TYPE_CHECKING:
     from policy import Config, PriceLimit
 
-WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
-UNIT = "Đơn vị: đồng/lượng"
+WEEKDAYS = ["thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật"]
+BRANDS = ["SJC", "PNJ", "DOJI"]
+SECTIONS = [("mieng", "Vàng miếng"), ("nhan", "Nhẫn 9999")]
+# Bảng rộng 4 + 12 + 13 = 29 ký tự để không bị xuống dòng trên màn hình điện thoại.
+BRAND_W, NUM_W = 4, 12
 # Giờ đi kèm mỗi nguồn có ý nghĩa khác nhau, nên ghi rõ để người đọc biết giá mới tới đâu.
-TIME_LABELS = {"PNJ": "bảng giá lúc", "giavang.org": "lấy lúc", "vnappmob": "cập nhật", "gold-api.com": "cập nhật"}
+TIME_LABELS = {"PNJ": "bảng giá lúc", "giavang.org": "lấy lúc", "vnappmob": "cập nhật lúc",
+               "gold-api.com": "cập nhật lúc"}
 
 
 def money(n: int) -> str:
     return f"{n:,}".replace(",", ".")
 
 
-def signed(n: int) -> str:
-    return "0" if n == 0 else f"{'+' if n > 0 else '-'}{money(abs(n))}"
-
-
-def arrow(n: float) -> str:
-    return "▲" if n > 0 else "▼" if n < 0 else "="
-
-
-def percent(delta: float, base: float) -> str:
-    return f"{delta / base * 100:+.2f}%".replace(".", ",") if base else ""
-
-
 def usd(x: float) -> str:
     return f"{x:,.1f}".replace(",", "_").replace(".", ",").replace("_", ".")
 
 
+def cap(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
 def when(dt: datetime) -> str:
     dt = dt.astimezone(VN_TZ)
-    return f"{dt:%H:%M} {WEEKDAYS[dt.weekday()]} {dt:%d/%m/%Y}"
+    return f"{dt:%H:%M} {WEEKDAYS[dt.weekday()]} {dt:%d/%m}"
 
 
-def short(dt: datetime) -> str:
-    return f"{dt.astimezone(VN_TZ):%H:%M %d/%m}"
+def since(earlier: datetime, now: datetime) -> str:
+    """Chỉ giờ nếu cùng ngày với now, khác ngày thì kèm thứ và ngày."""
+    earlier = earlier.astimezone(VN_TZ)
+    return f"{earlier:%H:%M}" if earlier.date() == now.astimezone(VN_TZ).date() else when(earlier)
+
+
+def mark(now: int, before: int) -> str:
+    """Ô thay đổi trong bảng: '▲500.000', '▼300.000', hoặc trống nếu không đổi."""
+    delta = now - before
+    return f"{'▲' if delta > 0 else '▼'}{money(abs(delta))}" if delta else ""
+
+
+def moved(now: int, before: int) -> str:
+    delta = now - before
+    return f"{'tăng' if delta > 0 else 'giảm'} {money(abs(delta))}" if delta else "không đổi"
 
 
 def side_name(side: str) -> str:
@@ -54,170 +71,184 @@ def limit_text(limit: PriceLimit) -> str:
     return f"{label(limit.key)} {side_name(limit.side)} {'≥' if limit.op == '>=' else '≤'} {money(limit.value)}"
 
 
-def _change(now: int, before: int | None) -> str:
-    if before is None:
-        return ""
-    delta = now - before
-    return f" {arrow(delta)} {signed(delta)} ({percent(delta, before)})" if delta else " = 0"
+def board(snap: Snapshot, base: dict[str, list[int]] | None = None) -> str:
+    lines: list[str] = []
+    for product, title in SECTIONS:
+        keys = [f"{b}/{product}" for b in BRANDS if f"{b}/{product}" in snap.quotes]
+        if not keys:
+            continue
+        if lines:
+            lines.append("")
+        lines.append(f"{title:<{BRAND_W + NUM_W - 3}}Mua{'Bán':>{NUM_W + 1}}")
+        for key in keys:
+            q = snap.quotes[key]
+            lines.append(f"{key.split('/')[0]:<{BRAND_W}}{money(q.buy):>{NUM_W}}{money(q.sell):>{NUM_W + 1}}")
+            prev = (base or {}).get(key)
+            if prev:
+                buy, sell = mark(q.buy, prev[0]), mark(q.sell, prev[1])
+                if buy or sell:
+                    lines.append(f"{'':<{BRAND_W}}{buy:>{NUM_W}}{sell:>{NUM_W + 1}}")
+    return f"<pre>{escape(chr(10).join(lines))}</pre>" if lines else ""
 
 
-def price_blocks(snap: Snapshot, base: dict[str, list[int]] | None = None) -> list[str]:
-    blocks = []
-    for key, q in snap.quotes.items():
-        prev = (base or {}).get(key)
-        blocks.append(
-            f"<b>{escape(label(key))}</b>\n"
-            f"Mua: {money(q.buy)}{_change(q.buy, prev[0] if prev else None)}\n"
-            f"Bán: {money(q.sell)}{_change(q.sell, prev[1] if prev else None)}\n"
-            f"Chênh mua–bán: {money(q.spread)}"
-        )
-    return blocks
+def _changed(snap: Snapshot, base: dict[str, list[int]]) -> bool:
+    return any(k in base and [q.buy, q.sell] != base[k] for k, q in snap.quotes.items())
 
 
-def world_block(snap: Snapshot, base_usd: float | None = None, since: str = "") -> str:
+def _facts(snap: Snapshot, extra: list[str]) -> str:
+    lines = ["Đơn vị: đồng/lượng"]
+    main = snap.quotes.get(MAIN_KEY)
+    if main:
+        lines.append(f"Chênh mua–bán vàng miếng SJC: {money(main.spread)}")
+    return "\n".join(lines + extra)
+
+
+def _world(snap: Snapshot, base_usd: float | None) -> str:
     w = snap.world
     if w is None:
-        return "🌍 Giá thế giới: không lấy được lần này"
-    line = f"🌍 <b>Vàng thế giới</b>: {usd(w.usd_per_oz)} USD/ounce"
+        return "Chưa lấy được giá thế giới lần này"
+    first = f"Thế giới: {usd(w.usd_per_oz)} USD/ounce"
     if base_usd:
         delta = round(w.usd_per_oz - base_usd, 1)
-        change = f"{'+' if delta > 0 else '-'}{usd(abs(delta))}" if delta else "0"
-        line += f" {arrow(delta)} {change} {since}".rstrip()
-    line += f"\nQuy đổi: {money(w.vnd_per_luong)} đ/lượng (USD Vietcombank bán {money(round(w.usd_vnd))})"
+        if delta:
+            first += f" {'▲' if delta > 0 else '▼'}{usd(abs(delta))}"
+    lines = [first, f"Quy đổi: {money(w.vnd_per_luong)} đ/lượng"]
     premium = snap.premium()
     if premium is not None:
-        line += (f"\nSJC bán ra {'cao' if premium >= 0 else 'thấp'} hơn thế giới: "
-                 f"{signed(premium)} ({percent(premium, w.vnd_per_luong)})")
-    return line
+        share = f"{abs(premium) / w.vnd_per_luong * 100:.1f}".replace(".", ",")
+        lines.append(f"Vàng miếng SJC {'cao' if premium >= 0 else 'thấp'} hơn thế giới: "
+                     f"{money(abs(premium))} ({share}%)")
+    return "\n".join(lines)
 
 
-def footer(snap: Snapshot) -> str:
+def _details(snap: Snapshot, extra: list[str] = ()) -> str:
     stamps: dict[str, datetime | None] = {}
     for q in snap.quotes.values():
         stamps.setdefault(q.source, q.updated_at)
     if snap.world:
         stamps["gold-api.com"] = snap.world.updated_at
-    parts = [f"{name} {TIME_LABELS.get(name, 'cập nhật')} {short(at)}" if at else name
-             for name, at in stamps.items()]
-    lines = [f"⚠️ {escape(note)}" for note in snap.notes]
-    lines.append(f"<i>Nguồn: {escape(' · '.join(parts))}</i>")
-    return "\n".join(lines)
+    lines = ["<b>Nguồn và giờ cập nhật</b>"]
+    lines += [escape(f"{name}: {TIME_LABELS.get(name, 'cập nhật lúc')} {when(at)}" if at else name)
+              for name, at in stamps.items()]
+    if snap.world:
+        lines.append(f"Tỷ giá USD Vietcombank (bán): {money(round(snap.world.usd_vnd))}")
+    lines += [escape(f"Lỗi {name}: {err}") for name, err in snap.errors.items()]
+    lines += list(extra)
+    return "<blockquote expandable>" + "\n".join(lines) + "</blockquote>"
 
 
-def _body(snap: Snapshot, base: dict | None = None) -> str:
-    base_quotes = base["quotes"] if base else None
-    base_usd = base.get("world_usd") if base else None
-    since = "so với lần báo trước" if base else ""
-    return "\n\n".join([*price_blocks(snap, base_quotes), world_block(snap, base_usd, since), footer(snap)])
+def _compose(head: list[str], snap: Snapshot, base: dict[str, list[int]] | None = None,
+             base_usd: float | None = None, facts: list[str] = (), details: list[str] = ()) -> str:
+    parts = ["\n".join(head)]
+    table = board(snap, base)
+    if table:
+        parts.append(table)
+    parts.append(_facts(snap, list(facts)))
+    parts.append(_world(snap, base_usd))
+    if snap.notes:
+        parts.append("\n".join(f"⚠️ {escape(n)}" for n in snap.notes))
+    parts.append(_details(snap, details))
+    return "\n\n".join(parts)
 
 
 def _banner(limit: PriceLimit, snap: Snapshot) -> str:
     q = snap.quotes[limit.key]
     price = q.buy if limit.side == "buy" else q.sell
-    sign = "≥" if limit.op == ">=" else "≤"
-    return (f"🚨 <b>{escape(label(limit.key))} {side_name(limit.side)} {money(price)} "
-            f"đã chạm ngưỡng {sign} {money(limit.value)}</b>")
+    direction = "lên" if limit.op == ">=" else "xuống"
+    return (f"🚨 <b>{escape(cap(label(limit.key)))} {side_name(limit.side)} {money(price)}, "
+            f"đã {direction} tới ngưỡng {money(limit.value)}</b>")
 
 
-def render_start(snap: Snapshot, hits: list[PriceLimit]) -> str:
+def _missing_names(snap: Snapshot) -> list[str]:
+    names = [label(k) for k in KEYS if k not in snap.quotes]
+    return names + (["giá thế giới"] if snap.world is None else [])
+
+
+def render_start(snap: Snapshot, hits: list[PriceLimit], cfg: Config) -> str:
     head = [_banner(h, snap) for h in hits]
-    head += ["🟢 <b>Bắt đầu theo dõi giá vàng</b>", f"🕒 {when(snap.taken_at)} · {UNIT}"]
-    return "\n".join(head) + "\n\n" + _body(snap)
+    head += ["🟢 <b>Bắt đầu theo dõi giá vàng</b>",
+             f"Lúc {when(snap.taken_at)}. Từ giờ bot báo khi giá vàng miếng SJC đổi từ "
+             f"{money(cfg.change_threshold)} đồng."]
+    return _compose(head, snap)
 
 
 def render_change(snap: Snapshot, base: dict, moves: list[tuple[str, str, int]],
                   hits: list[PriceLimit], cfg: Config) -> str:
     head = [_banner(h, snap) for h in hits]
     if moves:
-        ups = sum(1 for *_, d in moves if d > 0)
-        icon = "📈" if ups == len(moves) else "📉" if ups == 0 else "🔔"
-        # Dòng đầu là dòng hiện trên thông báo điện thoại: ưu tiên giá bán vàng miếng SJC.
-        moved = list(dict.fromkeys(k for k, *_ in moves))
-        lead = MAIN_KEY if MAIN_KEY in moved else moved[0]
+        keys = list(dict.fromkeys(k for k, *_ in moves))
+        lead = MAIN_KEY if MAIN_KEY in keys else keys[0]
         side = "sell" if any(k == lead and s == "sell" for k, s, _ in moves) else "buy"
         i = 1 if side == "sell" else 0
         now, before = (snap.quotes[lead].buy, snap.quotes[lead].sell)[i], base["quotes"][lead][i]
-        head.append(f"{icon} <b>{escape(label(lead))} {side_name(side)} {money(now)} "
-                    f"{arrow(now - before)} {signed(now - before)}</b>")
-        if len(moved) > 1:
-            names = ", ".join(short_label(k) for k in moved)
-            head.append(f"Thay đổi từ {money(cfg.change_threshold)}đ: {escape(names)}")
-    since = datetime.fromisoformat(base["taken_at"])
-    head.append(f"🕒 {when(snap.taken_at)} · so với lần báo trước lúc {when(since)}")
-    head.append(UNIT)
-    return "\n".join(head) + "\n\n" + _body(snap, base)
+        icon = "📈" if now > before else "📉"
+        head.append(f"{icon} <b>{escape(cap(label(lead)))} {side_name(side)} {money(now)}, {moved(now, before)}</b>")
+        others = [label(k) for k in keys if k != lead]
+        if others:
+            head.append(escape(f"Cũng đổi từ {money(cfg.change_threshold)} đồng: {', '.join(others)}"))
+    base_at = datetime.fromisoformat(base["taken_at"])
+    head.append(f"Lúc {when(snap.taken_at)}, ▲/▼ so với lần báo lúc {since(base_at, snap.taken_at)}")
+    return _compose(head, snap, base["quotes"], base.get("world_usd"))
 
 
 def render_summary(snap: Snapshot, day: dict) -> str:
     date = datetime.fromisoformat(day["date"])
-    lines = [f"🗓 <b>Tổng kết giá vàng {WEEKDAYS[date.weekday()]} {date:%d/%m/%Y}</b>",
-             f"Chốt lúc {snap.taken_at.astimezone(VN_TZ):%H:%M} · {UNIT}"]
-    blocks = []
-    for key in KEYS:
-        q, opened = snap.quotes.get(key), day["open"].get(key)
-        if q is None or opened is None:
-            continue
-        blocks.append(
-            f"<b>{escape(label(key))}</b>\n"
-            f"Mua: {money(q.buy)} · trong ngày{_change(q.buy, opened[0])}\n"
-            f"Bán: {money(q.sell)} · trong ngày{_change(q.sell, opened[1])}\n"
-            f"Bán cao nhất / thấp nhất: {money(day['high'][key])} / {money(day['low'][key])}"
-        )
+    head = [f"🗓 <b>Tổng kết giá vàng {WEEKDAYS[date.weekday()]} {date:%d/%m/%Y}</b>"]
+    main, opened = snap.quotes.get(MAIN_KEY), day["open"].get(MAIN_KEY)
+    if main and opened:
+        head.append(f"Vàng miếng SJC bán {money(main.sell)}, {moved(main.sell, opened[1])} so với đầu ngày")
+    head.append(f"Chốt lúc {snap.taken_at.astimezone(VN_TZ):%H:%M}, ▲/▼ so với giá đầu ngày")
+    facts = []
+    if MAIN_KEY in day["high"]:
+        facts.append(f"Giá bán vàng miếng SJC hôm nay: cao nhất {money(day['high'][MAIN_KEY])}, "
+                     f"thấp nhất {money(day['low'][MAIN_KEY])}")
     alerts = day.get("alerts", 0)
-    tail = [world_block(snap, day.get("world_open"), "trong ngày"),
-            f"🔔 Hôm nay đã gửi {alerts} cảnh báo giá" if alerts else "🔕 Hôm nay không có cảnh báo giá nào",
-            footer(snap)]
-    return "\n".join(lines) + "\n\n" + "\n\n".join(blocks + tail)
+    facts.append(f"Hôm nay có {alerts} lần báo giá" if alerts
+                 else "Hôm nay giá vàng miếng SJC không đổi tới mức cần báo")
+    return _compose(head, snap, day["open"], day.get("world_open"), facts)
 
 
-def _errors(snap: Snapshot) -> str:
-    if not snap.errors:
-        return ""
-    return "\nLỗi nguồn:\n" + "\n".join(f"• {escape(n)}: {escape(e)}" for n, e in snap.errors.items())
-
-
-def short_label(key: str) -> str:
-    brand, product = key.split("/")
-    return f"{brand} {'miếng' if product == 'mieng' else 'nhẫn'}"
-
-
-def item_label(item: str) -> str:
-    return "Vàng thế giới" if item == "world" else label(item)
+def render_test(snap: Snapshot, cfg: Config, base: dict | None = None) -> str:
+    """base: baseline đang lưu trong state (nếu có) để hiện ▲/▼ so với lần báo trước."""
+    head = [f"🔎 <b>Giá vàng lúc {when(snap.taken_at)}</b>"]
+    if base:
+        base_at = datetime.fromisoformat(base["taken_at"])
+        unchanged = "" if _changed(snap, base["quotes"]) else ": giá chưa đổi"
+        head.append(f"▲/▼ so với lần báo lúc {since(base_at, snap.taken_at)}{unchanged}")
+    else:
+        head.append("Chưa có lần báo nào trước đó để so sánh")
+    missing = _missing_names(snap)
+    if missing:
+        head.append(escape(f"Chưa lấy được: {', '.join(missing)}"))
+    limits = "; ".join(limit_text(lim) for lim in cfg.limits) or "chưa đặt"
+    settings = ["", "<b>Cài đặt</b>",
+                f"Báo khi giá vàng miếng SJC đổi từ {money(cfg.change_threshold)} đồng",
+                escape(f"Ngưỡng giá: {limits}")]
+    return _compose(head, snap, base["quotes"] if base else None,
+                    base.get("world_usd") if base else None, details=settings)
 
 
 def render_missing(items: list[str], snap: Snapshot, runs: int) -> str:
-    names = ", ".join(item_label(i) for i in items)
-    return (f"⚠️ <b>Không lấy được giá</b>: {escape(names)}\n"
-            f"Đã thiếu {runs} lần kiểm tra liên tiếp (lần gần nhất {when(snap.taken_at)}).{_errors(snap)}")
+    names = ", ".join("giá thế giới" if i == "world" else label(i) for i in items)
+    lines = [f"⚠️ <b>Không lấy được {escape(names)}</b>",
+             f"{runs} lần kiểm tra liên tiếp không có dữ liệu, gần nhất lúc {when(snap.taken_at)}. "
+             "Bot vẫn thử lại ở mỗi lần chạy và sẽ báo khi lấy lại được."]
+    if snap.errors:
+        errors = "\n".join(escape(f"{n}: {e}") for n, e in snap.errors.items())
+        lines.append(f"<blockquote expandable><b>Lỗi từ nguồn</b>\n{errors}</blockquote>")
+    return "\n".join(lines)
 
 
 def render_recovered(items: list[str], snap: Snapshot) -> str:
-    names = ", ".join(item_label(i) for i in items)
-    return f"✅ <b>Đã lấy lại được giá</b>: {escape(names)} ({when(snap.taken_at)})"
+    names = ", ".join("giá thế giới" if i == "world" else label(i) for i in items)
+    return f"✅ <b>Đã lấy lại được {escape(names)}</b>\nLúc {when(snap.taken_at)}"
 
 
 def render_keepalive(idle_days: int) -> str:
     return (f"⏳ <b>Repo đã {idle_days} ngày không có commit</b>\n"
             "GitHub tự tắt lịch chạy của repo public sau 60 ngày không có hoạt động. "
-            "Hãy push một commit bất kỳ. Nếu lịch đã bị tắt, vào tab Actions và bấm Enable workflow.")
-
-
-def render_test(snap: Snapshot, cfg: Config, base: dict | None = None) -> str:
-    """base: baseline đang lưu trong state (nếu có) để hiện ▲/▼ so với lần báo trước."""
-    limits = "; ".join(limit_text(lim) for lim in cfg.limits) or "chưa đặt"
-    watched = ", ".join(short_label(k) for k in cfg.change_keys)
-    head = ["🧪 <b>Test OK</b>", f"🕒 {when(snap.taken_at)} · {UNIT}",
-            f"Báo khi {escape(watched)} đổi từ {money(cfg.change_threshold)}đ",
-            f"Ngưỡng giá: {escape(limits)}"]
-    if base:
-        head.append(f"So với lần báo trước lúc {when(datetime.fromisoformat(base['taken_at']))}")
-    else:
-        head.append("Chưa có lần báo nào trước đó để so sánh")
-    missing = [item_label(k) for k in [*KEYS, "world"]
-               if (k == "world" and snap.world is None) or (k != "world" and k not in snap.quotes)]
-    if missing:
-        head.append(f"Thiếu: {escape(', '.join(missing))}")
-    return "\n".join(head) + _errors(snap) + "\n\n" + _body(snap, base)
+            "Push một commit bất kỳ để bot tiếp tục chạy. Nếu lịch đã bị tắt, vào tab Actions và bấm "
+            "Enable workflow.")
 
 
 def status_line(snap: Snapshot) -> str:
@@ -226,4 +257,4 @@ def status_line(snap: Snapshot) -> str:
     errs = "; ".join(f"{n}: {e}" for n, e in snap.errors.items()) or "không"
     notes = " | ".join(snap.notes) or "không"
     return (f"[{when(snap.taken_at)}] giá {len(snap.quotes)}/{len(KEYS)}, thế giới {'có' if snap.world else 'không'}"
-            f" · nguồn OK: {', '.join(ok) or 'không'} · lỗi: {errs} · lưu ý: {notes}")
+            f", nguồn OK: {', '.join(ok) or 'không'}, lỗi: {errs}, lưu ý: {notes}")
