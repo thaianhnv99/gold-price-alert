@@ -1,0 +1,15 @@
+# Bỏ qua file chứa biến môi trường, mật khẩu
+.env
+
+# Bỏ qua các file log
+*.log
+
+# Bỏ qua thư mục thư viện (thêm dấu / ở cuối)
+node_modules/
+vendor/
+__pycache__/
+
+# Bỏ qua file cấu hình của hệ điều hành và IDE
+.DS_Store
+.vscode/
+.idea/

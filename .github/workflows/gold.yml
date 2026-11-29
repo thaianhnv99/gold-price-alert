@@ -1,0 +1,40 @@
+name: Gold price
+
+on:
+  schedule:
+    # Mỗi 15 phút, 8h-18h giờ VN (01:00-11:00 UTC), thứ 2 - thứ 7
+    - cron: "*/15 1-11 * * 1-6"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Gõ test để gửi tin thử"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install requests
+
+      - name: Run script
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python gold.py ${{ github.event.inputs.mode }}
+
+      - name: Lưu giá lần trước
+        run: |
+          git config user.name "gold-bot"
+          git config user.email "gold-bot@users.noreply.github.com"
+          git add gold_last.json || true
+          git diff --cached --quiet || (git commit -m "update price" && git push)
