@@ -13,13 +13,21 @@ def get_price():
     # Lấy API key (miễn phí) rồi gọi giá vàng SJC
     key = requests.get(f"{API}/request_api_key?scope=gold", timeout=15).json()["results"]
     r = requests.get(
-        f"{API}/gold/sjc",
+        f"{API}/v2/gold/sjc",
         headers={"Authorization": f"Bearer {key}"},
         timeout=15,
     )
     r.raise_for_status()
     data = r.json()
-    item = data["results"][0] if isinstance(data.get("results"), list) else data
+    items = data["results"] if isinstance(data.get("results"), list) else [data]
+    # Nếu có trường thời gian thì lấy bản ghi mới nhất
+    for k in ("datetime", "date", "updated_at"):
+        if all(k in i for i in items):
+            items = sorted(items, key=lambda i: i[k])
+            item = items[-1]
+            break
+    else:
+        item = items[0]
     return {"buy": int(float(item["buy_1l"])), "sell": int(float(item["sell_1l"]))}
 
 
