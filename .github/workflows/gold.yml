@@ -2,17 +2,23 @@ name: Gold price
 
 on:
   schedule:
-    # Mỗi 15 phút, 8h-18h giờ VN (01:00-11:00 UTC), thứ 2 - thứ 7
-    - cron: "*/15 1-11 * * 1-6"
+    # 9:00–17:45 giờ VN, mỗi 15 phút (02:00–10:45 UTC), thứ 2 – thứ 7
+    - cron: "*/15 2-10 * * 1-6"
+    # 18:00 giờ VN: lần kiểm tra cuối và bản tổng kết ngày
+    - cron: "0 11 * * 1-6"
   workflow_dispatch:
     inputs:
       mode:
-        description: "Gõ test để gửi tin thử"
+        description: "test = gửi tin thử (không đụng state); để trống = chạy thật"
         required: false
         default: ""
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: gold-price
+  cancel-in-progress: false
 
 jobs:
   check:
@@ -24,17 +30,30 @@ jobs:
         with:
           python-version: "3.12"
 
-      - run: pip install requests
+      # Cache không ghi đè được key cũ, nên mỗi lần chạy lưu một key mới
+      # và lần sau khôi phục bản mới nhất theo tiền tố.
+      - name: Khôi phục state lần trước
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: gold-state-${{ github.run_id }}
+          restore-keys: gold-state-
 
       - name: Run script
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python gold.py ${{ github.event.inputs.mode }}
-
-      - name: Lưu giá lần trước
+          # Đặt trong Settings → Secrets and variables → Actions → Variables (để trống = mặc định / tắt).
+          # PRICE_ALERTS: mỗi dòng một ngưỡng, ví dụ "SJC miếng bán >= 140.000.000"
+          CHANGE_THRESHOLD: ${{ vars.CHANGE_THRESHOLD }}
+          PRICE_ALERTS: ${{ vars.PRICE_ALERTS }}
+          MODE: ${{ github.event.inputs.mode }}
         run: |
-          git config user.name "gold-bot"
-          git config user.email "gold-bot@users.noreply.github.com"
-          git add gold_last.json || true
-          git diff --cached --quiet || (git commit -m "update price" && git push)
+          export LAST_COMMIT_AT="$(git log -1 --format=%cI)"
+          python gold.py ${MODE:+"$MODE"}
+
+      - name: Lưu state
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: gold-state-${{ github.run_id }}-${{ github.run_attempt }}

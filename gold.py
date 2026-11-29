@@ -1,61 +1,99 @@
+"""Gold price alert bot.
+
+    python gold.py          chạy thật: so với state, gửi Telegram, lưu state
+    python gold.py test     gửi tin thử với giá hiện tại, không đụng state
+    python gold.py preview  in ra màn hình những gì sẽ gửi, không gửi, không lưu state
+"""
+
+from __future__ import annotations
+
 import json
 import os
+import re
 import sys
-import requests
+import urllib.request
+from datetime import datetime
+from pathlib import Path
 
-TOKEN = os.environ["TELEGRAM_TOKEN"]
-CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
-STATE = "gold_last.json"
-API = "https://vapi.vnappmob.com/api"
+import message
+from policy import Config, decide, parse_limits
+from sources import fetch_snapshot
+
+STATE_PATH = Path(os.environ.get("STATE_PATH", "state/gold_state.json"))
+MODES = ("", "test", "preview")
 
 
-def get_price():
-    # Lấy API key (miễn phí) rồi gọi giá vàng SJC
-    key = requests.get(f"{API}/request_api_key?scope=gold", timeout=15).json()["results"]
-    r = requests.get(
-        f"{API}/v2/gold/sjc",
-        headers={"Authorization": f"Bearer {key}"},
-        timeout=15,
+def _amount(env: dict, name: str) -> int | None:
+    digits = re.sub(r"\D", "", env.get(name) or "")
+    return int(digits) if digits else None
+
+
+def load_config(env: dict = os.environ) -> Config:
+    """PRICE_ALERTS: mỗi dòng một ngưỡng, ví dụ 'SJC miếng bán >= 140.000.000' (xem policy.parse_limits)."""
+    commit = env.get("LAST_COMMIT_AT") or ""
+    return Config(
+        change_threshold=_amount(env, "CHANGE_THRESHOLD") or Config.change_threshold,
+        limits=parse_limits(env.get("PRICE_ALERTS") or ""),
+        last_commit_at=datetime.fromisoformat(commit) if commit else None,
     )
-    r.raise_for_status()
-    data = r.json()
-    items = data["results"] if isinstance(data.get("results"), list) else [data]
-    # Nếu có trường thời gian thì lấy bản ghi mới nhất
-    for k in ("datetime", "date", "updated_at"):
-        if all(k in i for i in items):
-            items = sorted(items, key=lambda i: i[k])
-            item = items[-1]
-            break
-    else:
-        item = items[0]
-    return {"buy": int(float(item["buy_1l"])), "sell": int(float(item["sell_1l"]))}
 
 
-def send(text):
-    r = requests.post(
-        f"https://api.telegram.org/bot{TOKEN}/sendMessage",
-        json={"chat_id": CHAT_ID, "text": text},
-        timeout=15,
+def load_state() -> dict:
+    if not STATE_PATH.exists():
+        return {}
+    with STATE_PATH.open(encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_state(state: dict) -> None:
+    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with STATE_PATH.open("w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=1)
+
+
+def send(text: str) -> None:
+    body = json.dumps({
+        "chat_id": os.environ["TELEGRAM_CHAT_ID"],
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }).encode()
+    req = urllib.request.Request(
+        f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/sendMessage",
+        data=body,
+        headers={"Content-Type": "application/json"},
     )
-    r.raise_for_status()
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        resp.read()
 
 
-def main():
-    cur = get_price()
-    last = json.load(open(STATE)) if os.path.exists(STATE) else {}
+def main(argv: list[str]) -> None:
+    mode = argv[1] if len(argv) > 1 else ""
+    if mode not in MODES:
+        sys.exit(f"mode không hợp lệ: {mode!r} (dùng: test, preview hoặc để trống)")
 
-    # Chạy với tham số "test" để gửi thử tin nhắn
-    if len(sys.argv) > 1 and sys.argv[1] == "test":
-        send(f"Test OK\nSJC mua: {cur['buy']:,} | bán: {cur['sell']:,}")
+    try:
+        cfg = load_config()
+    except ValueError as exc:
+        sys.exit(f"Cấu hình sai: {exc}")
+    snap = fetch_snapshot()
+    print(message.status_line(snap))
+    test_text = message.render_test(snap, cfg)
+    if mode == "test":
+        send(test_text)
         return
 
-    if cur != last:
-        diff = ""
-        if last:
-            d = cur["sell"] - last["sell"]
-            diff = f"\nBán {'tăng' if d > 0 else 'giảm'}: {abs(d):,}"
-        send(f"Giá vàng SJC thay đổi\nMua: {cur['buy']:,}\nBán: {cur['sell']:,}{diff}")
-        json.dump(cur, open(STATE, "w"))
+    decision = decide(snap, load_state(), cfg)
+    if mode == "preview":
+        print(test_text)
+        for m in decision.messages:
+            print(f"\n----- sẽ gửi: {m.kind} -----\n{m.text}")
+        return
+
+    for m in decision.messages:
+        send(m.text)
+    save_state(decision.state)
 
 
-main()
+if __name__ == "__main__":
+    main(sys.argv)

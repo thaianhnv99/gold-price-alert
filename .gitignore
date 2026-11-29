@@ -13,3 +13,8 @@ __pycache__/
 .DS_Store
 .vscode/
 .idea/
+
+# State của bot (lưu bằng actions/cache, không commit)
+state/
+gold_last.json
+docs/codebase/.codebase-scan.txt
