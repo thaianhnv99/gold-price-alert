@@ -202,17 +202,22 @@ def render_keepalive(idle_days: int) -> str:
             "Hãy push một commit bất kỳ. Nếu lịch đã bị tắt, vào tab Actions và bấm Enable workflow.")
 
 
-def render_test(snap: Snapshot, cfg: Config) -> str:
+def render_test(snap: Snapshot, cfg: Config, base: dict | None = None) -> str:
+    """base: baseline đang lưu trong state (nếu có) để hiện ▲/▼ so với lần báo trước."""
     limits = "; ".join(limit_text(lim) for lim in cfg.limits) or "chưa đặt"
     watched = ", ".join(short_label(k) for k in cfg.change_keys)
     head = ["🧪 <b>Test OK</b>", f"🕒 {when(snap.taken_at)} · {UNIT}",
             f"Báo khi {escape(watched)} đổi từ {money(cfg.change_threshold)}đ",
             f"Ngưỡng giá: {escape(limits)}"]
+    if base:
+        head.append(f"So với lần báo trước lúc {when(datetime.fromisoformat(base['taken_at']))}")
+    else:
+        head.append("Chưa có lần báo nào trước đó để so sánh")
     missing = [item_label(k) for k in [*KEYS, "world"]
                if (k == "world" and snap.world is None) or (k != "world" and k not in snap.quotes)]
     if missing:
         head.append(f"Thiếu: {escape(', '.join(missing))}")
-    return "\n".join(head) + _errors(snap) + "\n\n" + _body(snap)
+    return "\n".join(head) + _errors(snap) + "\n\n" + _body(snap, base)
 
 
 def status_line(snap: Snapshot) -> str:

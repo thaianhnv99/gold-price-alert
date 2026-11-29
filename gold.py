@@ -1,7 +1,7 @@
 """Gold price alert bot.
 
     python gold.py [run]    chạy thật: so với state, gửi Telegram, lưu state
-    python gold.py test     gửi tin thử với giá hiện tại, không đụng state
+    python gold.py test     gửi bảng giá hiện tại kèm ▲/▼ so với lần báo trước (chỉ đọc state)
     python gold.py preview  in ra màn hình những gì sẽ gửi, không gửi, không lưu state
 """
 
@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 import message
-from policy import Config, decide, parse_limits
+from policy import Config, decide, last_alert, parse_limits
 from sources import fetch_snapshot
 
 STATE_PATH = Path(os.environ.get("STATE_PATH", "state/gold_state.json"))
@@ -78,12 +78,14 @@ def main(argv: list[str]) -> None:
         sys.exit(f"Cấu hình sai: {exc}")
     snap = fetch_snapshot()
     print(message.status_line(snap))
-    test_text = message.render_test(snap, cfg)
+    state = load_state()
+    # Mode test chỉ đọc state để hiện ▲/▼ so với lần báo trước, không bao giờ ghi.
+    test_text = message.render_test(snap, cfg, last_alert(state))
     if mode == "test":
         send(test_text)
         return
 
-    decision = decide(snap, load_state(), cfg)
+    decision = decide(snap, state, cfg)
     if mode == "preview":
         print(test_text)
         for m in decision.messages:
