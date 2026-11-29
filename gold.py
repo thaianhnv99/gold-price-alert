@@ -85,7 +85,10 @@ def main(argv: list[str]) -> None:
         send(test_text)
         return
 
-    decision = decide(snap, state, cfg)
+    # Mode "run" chỉ đến từ nút Run workflow; lịch tự động chạy với mode trống.
+    decision = decide(snap, state, cfg, manual=mode == "run")
+    if not decision.messages:
+        print("Không có tin nào cần gửi lần này.")
     if mode == "preview":
         print(test_text)
         for m in decision.messages:

@@ -29,9 +29,9 @@ class FormatTest(unittest.TestCase):
     def test_numbers_and_times(self):
         self.assertEqual(message.money(136_000_000), "136.000.000")
         self.assertEqual(message.usd(3650.0), "3.650,0")
-        self.assertEqual(message.mark(136_500_000, 136_000_000), "▲500.000")
-        self.assertEqual(message.mark(135_700_000, 136_000_000), "▼300.000")
-        self.assertEqual(message.mark(136_000_000, 136_000_000), "")
+        self.assertEqual(message.signed(500_000), "+500.000")
+        self.assertEqual(message.signed(-300_000), "-300.000")
+        self.assertEqual(message.signed(0), "")
         self.assertEqual(message.moved(135_700_000, 136_000_000), "giảm 300.000")
         self.assertEqual(message.when(NOW), "10:07 thứ Hai 30/11")
         self.assertEqual(message.since(datetime(2026, 11, 30, 9, 0, tzinfo=VN_TZ), NOW), "09:00")
@@ -39,29 +39,39 @@ class FormatTest(unittest.TestCase):
 
 
 class BoardTest(unittest.TestCase):
-    def test_columns_line_up_and_only_moved_prices_get_a_mark_line(self):
+    def test_columns_line_up_and_only_moved_prices_are_marked(self):
         snap = Snapshot(NOW, {
             "SJC/mieng": Quote("SJC/mieng", 131_500_000, 136_500_000, "x", NOW),
             "DOJI/mieng": Quote("DOJI/mieng", 131_000_000, 136_000_000, "x", NOW),
             "PNJ/nhan": Quote("PNJ/nhan", 127_500_000, 133_400_000, "x", NOW),
+            "BTMH/nhan": Quote("BTMH/nhan", 129_500_000, 134_500_000, "x", NOW),
         })
         base = {"SJC/mieng": [131_000_000, 136_000_000], "DOJI/mieng": [131_000_000, 136_000_000],
                 "PNJ/nhan": [127_500_000, 133_700_000]}
         self.assertEqual(message.board(snap, base), (
-            "<pre>"
-            "Vàng miếng   Mua          Bán\n"
-            "SJC  131.500.000  136.500.000\n"
-            "        ▲500.000     ▲500.000\n"
-            "DOJI 131.000.000  136.000.000\n"
-            "\n"
-            "Nhẫn 9999    Mua          Bán\n"
-            "PNJ  127.500.000  133.400.000\n"
-            "                     ▼300.000"
+            "<b>Vàng miếng SJC</b>\n<pre>"
+            "Hãng           Mua          Bán\n"
+            "SJC    131.500.000  136.500.000 ▲\n"
+            "          +500.000     +500.000\n"
+            "DOJI   131.000.000  136.000.000"
+            "</pre>\n\n"
+            "<b>Nhẫn 9999</b>\n<pre>"
+            "Hãng           Mua          Bán\n"
+            "PNJ    127.500.000  133.400.000 ▼\n"
+            "                       -300.000\n"
+            "BTMH   129.500.000  134.500.000"
             "</pre>"))
 
-    def test_fits_a_phone_screen(self):
-        text = message.board(sample()).removeprefix("<pre>").removesuffix("</pre>")
-        self.assertLessEqual(max(len(line) for line in text.splitlines()), 29)
+    def test_table_is_safe_for_phone_fonts(self):
+        """Chỉ ký tự Latin-1 trước ▲/▼ cuối dòng, và đủ hẹp để không xuống dòng."""
+        snap = sample()
+        snap.quotes["SJC/nhan"] = Quote("SJC/nhan", 130_800_000, 135_800_000, "x", NOW)
+        text = message.board(snap, {"SJC/mieng": [131_000_000, 136_000_000]})
+        for pre in text.split("<pre>")[1:]:
+            for line in pre.split("</pre>")[0].splitlines():
+                body = line.removesuffix(" ▲").removesuffix(" ▼")
+                self.assertTrue(all(ord(c) <= 0xFF for c in body), line)
+                self.assertLessEqual(len(line), 33)
 
 
 class RenderTest(unittest.TestCase):
@@ -69,8 +79,9 @@ class RenderTest(unittest.TestCase):
         text = message.render_test(sample(), Config(limits=parse_limits("SJC miếng bán >= 140.000.000")))
         for part in [
             "🔎 <b>Giá vàng lúc 10:07 thứ Hai 30/11</b>",
-            "Vàng miếng   Mua          Bán",
-            "SJC  131.500.000  136.500.000",
+            "<b>Vàng miếng SJC</b>",
+            "Hãng           Mua          Bán",
+            "SJC    131.500.000  136.500.000",
             "Đơn vị: đồng/lượng",
             "Chênh mua–bán vàng miếng SJC: 5.000.000",
             "Thế giới: 3.650,0 USD/ounce",
@@ -95,15 +106,15 @@ class RenderTest(unittest.TestCase):
         base = {"taken_at": "2026-11-30T09:00:00+07:00",
                 "quotes": {"SJC/mieng": [131_000_000, 136_000_000]}, "world_usd": 3640.0}
         text = message.render_test(sample(), Config(), base)
-        self.assertIn("▲/▼ so với lần báo lúc 09:00\n", text)
-        self.assertIn("SJC  131.500.000  136.500.000\n        ▲500.000     ▲500.000", text)
+        self.assertIn("So với lần báo lúc 09:00\n", text)
+        self.assertIn("SJC    131.500.000  136.500.000 ▲\n          +500.000     +500.000", text)
         self.assertIn("Thế giới: 3.650,0 USD/ounce ▲10,0", text)
 
     def test_test_message_says_when_nothing_changed(self):
         base = {"taken_at": "2026-11-30T09:00:00+07:00",
                 "quotes": {"SJC/mieng": [131_500_000, 136_500_000]}, "world_usd": 3650.0}
         text = message.render_test(sample(), Config(), base)
-        self.assertIn("▲/▼ so với lần báo lúc 09:00: giá chưa đổi", text)
+        self.assertIn("So với lần báo lúc 09:00: giá chưa đổi", text)
         self.assertNotIn("▲", message.board(sample(), base["quotes"]))
 
     def test_test_message_without_state(self):
@@ -118,7 +129,7 @@ class RenderTest(unittest.TestCase):
 
     def test_status_line_for_logs_has_no_user_limits(self):
         line = message.status_line(sample())
-        self.assertIn("giá 1/6", line)
+        self.assertIn("giá 1/7", line)
         self.assertIn("vnappmob: dữ liệu <cũ>", line)
         self.assertNotIn("140.000.000", line)
 
@@ -147,7 +158,7 @@ class TestModeTest(unittest.TestCase):
                 gold.main(["gold.py", "test"])
             self.assertEqual(path.read_bytes(), before)
         self.assertEqual(len(sent), 1)
-        self.assertIn("▲500.000", sent[0])
+        self.assertIn("+500.000", sent[0])
 
 
 class ConfigTest(unittest.TestCase):

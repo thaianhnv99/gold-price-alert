@@ -59,6 +59,8 @@ class ParserTest(unittest.TestCase):
             "SJC/nhan": (130_800_000, 135_800_000),
             "PNJ/nhan": (127_500_000, 133_700_000),
             "DOJI/nhan": (129_500_000, 134_500_000),
+            "BTMH/mieng": (131_000_000, 136_000_000),
+            "BTMH/nhan": (129_500_000, 134_500_000),
         })
         self.assertEqual(quotes[0].updated_at, datetime(2026, 11, 29, 9, 20, 22, tzinfo=VN_TZ))
 
