@@ -1,5 +1,12 @@
+import contextlib
+import io
+import json
+import os
+import tempfile
 import unittest
 from datetime import datetime
+from pathlib import Path
+from unittest import mock
 
 import gold
 import message
@@ -52,6 +59,27 @@ class RenderTest(unittest.TestCase):
         self.assertIn("dữ liệu &lt;cũ&gt;", text)
         self.assertNotIn("<cũ>", text)
 
+    def test_test_message_shows_change_since_last_alert(self):
+        base = {"taken_at": "2026-11-30T09:00:00+07:00",
+                "quotes": {"SJC/mieng": [131_000_000, 136_000_000]}, "world_usd": 3640.0}
+        text = message.render_test(sample(), Config(), base)
+        self.assertIn("So với lần báo trước lúc 09:00 T2 30/11/2026", text)
+        self.assertIn("Mua: 131.500.000 ▲ +500.000 (+0,38%)", text)
+        self.assertIn("Bán: 136.500.000 ▲ +500.000 (+0,37%)", text)
+        self.assertIn("3.650,0 USD/ounce ▲ +10,0 so với lần báo trước", text)
+
+    def test_test_message_unchanged_price_shows_zero(self):
+        base = {"taken_at": "2026-11-30T09:00:00+07:00",
+                "quotes": {"SJC/mieng": [131_500_000, 136_500_000]}, "world_usd": 3650.0}
+        text = message.render_test(sample(), Config(), base)
+        self.assertIn("Mua: 131.500.000 = 0", text)
+        self.assertIn("Bán: 136.500.000 = 0", text)
+
+    def test_test_message_without_state(self):
+        text = message.render_test(sample(), Config())
+        self.assertIn("Chưa có lần báo nào trước đó để so sánh", text)
+        self.assertNotIn("▲", text)
+
     def test_freshness_notes_are_shown(self):
         snap = sample()
         snap.notes = ["giavang.org đang lệch với bảng giá PNJ"]
@@ -67,6 +95,28 @@ class RenderTest(unittest.TestCase):
         snap = sample()
         snap.world = None
         self.assertIn("không lấy được lần này", message.render_test(snap, Config()))
+
+
+class TestModeTest(unittest.TestCase):
+    """Mode test đọc state để so sánh nhưng không bao giờ ghi lại."""
+
+    def test_reads_but_never_writes_state(self):
+        state = {"version": 2, "baseline": {"taken_at": "2026-11-30T09:00:00+07:00",
+                                            "quotes": {"SJC/mieng": [131_000_000, 136_000_000]}}}
+        sent = []
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "gold_state.json"
+            path.write_text(json.dumps(state), encoding="utf-8")
+            before = path.read_bytes()
+            with mock.patch.object(gold, "STATE_PATH", path), \
+                 mock.patch.object(gold, "fetch_snapshot", sample), \
+                 mock.patch.object(gold, "send", sent.append), \
+                 mock.patch.dict(os.environ, {"PRICE_ALERTS": "", "CHANGE_THRESHOLD": ""}), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                gold.main(["gold.py", "test"])
+            self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(len(sent), 1)
+        self.assertIn("Bán: 136.500.000 ▲ +500.000", sent[0])
 
 
 class ConfigTest(unittest.TestCase):

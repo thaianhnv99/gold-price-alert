@@ -86,6 +86,11 @@ class Decision:
     state: dict = field(default_factory=dict)
 
 
+def last_alert(state: dict) -> dict | None:
+    """Baseline (giá ở lần báo trước) trong state, hoặc None nếu state trống hoặc khác phiên bản."""
+    return state.get("baseline") if state.get("version") == STATE_VERSION else None
+
+
 def decide(snap: Snapshot, state: dict, cfg: Config) -> Decision:
     st = copy.deepcopy(state) if state.get("version") == STATE_VERSION else {"version": STATE_VERSION}
     current = {k: [q.buy, q.sell] for k, q in snap.quotes.items()}
