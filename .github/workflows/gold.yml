@@ -56,6 +56,8 @@ jobs:
           python gold.py ${MODE:+"$MODE"}
 
       - name: Lưu state
+        # Chế độ test không ghi state, nên chỉ lưu khi thật sự có file state.
+        if: github.event.inputs.mode != 'test' && hashFiles('state/gold_state.json') != ''
         uses: actions/cache/save@v4
         with:
           path: state

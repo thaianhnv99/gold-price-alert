@@ -28,7 +28,7 @@ python gold.py preview                        # kiểm tra thủ công với ngu
 |-------|----------|----------------|-------|
 | Unit | yes | parser, `decide`, `render_*` | Không gọi mạng |
 | Integration | thủ công | `python gold.py preview` / `test` | Gọi nguồn thật |
-| E2E trên GitHub | thủ công | Actions → Gold price → Run workflow, mode `test` | `[TODO]` chưa chạy sau thay đổi này |
+| E2E trên GitHub | thủ công | Actions → Gold price → Run workflow, mode `test` | Đã chạy 29/11/2026 (run 46235391353): đủ 6/6 giá và giá thế giới, tin đã tới nhóm Telegram |
 
 ### 4) Mocking and Isolation Strategy
 
