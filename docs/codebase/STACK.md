@@ -47,7 +47,7 @@ python gold.py                            # chạy thật
 | `LAST_COMMIT_AT` | không | — | do workflow tự đặt bằng `git log -1 --format=%cI` |
 | `STATE_PATH` | không | `state/gold_state.json` | — |
 
-- Deployment/runtime constraints: chạy trên `ubuntu-latest` (IP nước ngoài). `[TODO]` chưa xác minh PNJ và giavang.org có truy cập được từ runner hay không.
+- Deployment/runtime constraints: chạy trên `ubuntu-latest` (IP nước ngoài). Đã xác minh PNJ, giavang.org và gold-api.com truy cập được từ runner (run 46235391353, 29/11/2026: `giá 6/6, thế giới có`).
 
 ### 6) Evidence
 

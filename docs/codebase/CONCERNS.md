@@ -6,7 +6,6 @@
 
 | Severity | Concern | Evidence | Impact | Suggested action |
 |----------|---------|----------|--------|------------------|
-| high | Chưa xác minh PNJ và giavang.org truy cập được từ runner GitHub | Probe chỉ chạy từ máy local | Có thể thiếu giá ngay lần chạy đầu | Chạy workflow mode `test` và xem dòng "Lỗi nguồn" |
 | medium | DOJI chỉ có một nguồn (giavang.org, scrape) | `sources.SOURCES` | Trang đổi bố cục thì mất giá DOJI (sẽ có cảnh báo) | Chấp nhận; cập nhật parser khi cần |
 | medium | PNJ là endpoint nội bộ, không có tài liệu | `sources.PNJ_URL` | Có thể đổi bất cứ lúc nào | Fallback sang giavang.org đã có sẵn |
 | medium | Repo public: lịch chạy bị tắt sau 60 ngày không hoạt động | Tài liệu GitHub; bot không còn commit | Bot ngừng chạy mà không báo | Tin nhắc từ ngày 50 (`policy._keepalive`) |
