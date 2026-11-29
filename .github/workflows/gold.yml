@@ -4,8 +4,9 @@ on:
   schedule:
     # 9:00–17:45 giờ VN, mỗi 15 phút (02:00–10:45 UTC), tất cả các ngày kể cả Chủ nhật
     - cron: "*/15 2-10 * * *"
-    # 18:00 giờ VN: lần kiểm tra cuối và bản tổng kết ngày
-    - cron: "0 11 * * *"
+    # 18:00 giờ VN: lần kiểm tra cuối và bản tổng kết ngày.
+    # 18:15 và 18:30 là dự phòng khi GitHub bỏ lỡ lần 18:00; tổng kết chỉ gửi một lần mỗi ngày nên không trùng.
+    - cron: "0,15,30 11 * * *"
   workflow_dispatch:
     inputs:
       mode:

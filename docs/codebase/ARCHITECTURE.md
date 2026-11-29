@@ -9,7 +9,7 @@
 - Primary constraints:
   1. Không có server hay DB: state là một file JSON, được giữ giữa các lần chạy bằng actions/cache.
   2. Chạy trên runner GitHub: nguồn giá phải truy cập được từ IP nước ngoài.
-  3. Lịch chạy của GitHub có thể trễ hoặc bị bỏ lỡ khi tải cao (theo tài liệu GitHub), nên tổng kết ngày dùng "lần chạy đầu tiên từ 18:00" chứ không đòi chạy đúng 18:00.
+  3. Lịch chạy của GitHub có thể trễ hoặc bị bỏ lỡ khi tải cao (theo tài liệu GitHub), nên tổng kết ngày dùng "lần chạy đầu tiên từ 18:00" chứ không đòi chạy đúng 18:00, và lịch có thêm lần 18:15, 18:30 để dự phòng khi lần 18:00 bị bỏ.
 
 ### 2) System Flow
 
