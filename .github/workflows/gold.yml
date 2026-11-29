@@ -9,9 +9,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "test = gửi tin thử (không đụng state); để trống = chạy thật"
-        required: false
-        default: ""
+        description: "test = gửi giá hiện tại về Telegram ngay (không đụng state) · run = chạy giống lịch tự động"
+        type: choice
+        options:
+          - test
+          - run
+        default: test
 
 permissions:
   contents: read

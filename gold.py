@@ -1,6 +1,6 @@
 """Gold price alert bot.
 
-    python gold.py          chạy thật: so với state, gửi Telegram, lưu state
+    python gold.py [run]    chạy thật: so với state, gửi Telegram, lưu state
     python gold.py test     gửi tin thử với giá hiện tại, không đụng state
     python gold.py preview  in ra màn hình những gì sẽ gửi, không gửi, không lưu state
 """
@@ -20,7 +20,7 @@ from policy import Config, decide, parse_limits
 from sources import fetch_snapshot
 
 STATE_PATH = Path(os.environ.get("STATE_PATH", "state/gold_state.json"))
-MODES = ("", "test", "preview")
+MODES = ("", "run", "test", "preview")
 
 
 def _amount(env: dict, name: str) -> int | None:
@@ -70,7 +70,7 @@ def send(text: str) -> None:
 def main(argv: list[str]) -> None:
     mode = argv[1] if len(argv) > 1 else ""
     if mode not in MODES:
-        sys.exit(f"mode không hợp lệ: {mode!r} (dùng: test, preview hoặc để trống)")
+        sys.exit(f"mode không hợp lệ: {mode!r} (dùng: test, run, preview hoặc để trống)")
 
     try:
         cfg = load_config()
