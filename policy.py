@@ -91,7 +91,9 @@ def last_alert(state: dict) -> dict | None:
     return state.get("baseline") if state.get("version") == STATE_VERSION else None
 
 
-def decide(snap: Snapshot, state: dict, cfg: Config) -> Decision:
+def decide(snap: Snapshot, state: dict, cfg: Config, manual: bool = False) -> Decision:
+    """manual=True khi người dùng tự bấm chạy: nếu không có gì để báo thì vẫn trả lời một tin ngắn,
+    để biết bot đã chạy. Lịch chạy tự động thì im lặng."""
     st = copy.deepcopy(state) if state.get("version") == STATE_VERSION else {"version": STATE_VERSION}
     current = {k: [q.buy, q.sell] for k, q in snap.quotes.items()}
     _roll_day(st, snap, current)
@@ -100,6 +102,8 @@ def decide(snap: Snapshot, state: dict, cfg: Config) -> Decision:
         out += _price(st, snap, current, cfg)
     out += _summary(st, snap, cfg)
     out += _keepalive(st, snap.taken_at, cfg)
+    if manual and not out:
+        out.append(Message("quiet", message.render_quiet(snap, st.get("baseline"), cfg)))
     return Decision(out, st)
 
 

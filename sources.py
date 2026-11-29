@@ -21,7 +21,10 @@ OZ_PER_LUONG = 37.5 / 31.1034768
 MAX_AGE = timedelta(hours=2)
 
 MAIN_KEY = "SJC/mieng"
-KEYS = ["SJC/mieng", "SJC/nhan", "PNJ/mieng", "PNJ/nhan", "DOJI/mieng", "DOJI/nhan"]
+KEYS = ["SJC/mieng", "SJC/nhan", "PNJ/mieng", "PNJ/nhan", "DOJI/mieng", "DOJI/nhan", "BTMH/nhan"]
+# Tên hãng trên giavang.org -> mã ngắn dùng trong khoá và trong bảng giá.
+BRAND_CODES = {"SJC": "SJC", "PNJ": "PNJ", "DOJI": "DOJI", "Bảo Tín Mạnh Hải": "BTMH"}
+BRAND_NAMES = {"BTMH": "Bảo Tín Mạnh Hải"}
 
 PNJ_URL = "https://edge-api.pnj.io/ecom-frontend/v1/get-gold-price?zone=00"
 GIAVANG_URL = "https://giavang.org/"
@@ -33,10 +36,11 @@ Fetch = Callable[..., bytes]
 
 
 def label(key: str) -> str:
-    """Tên đọc tự nhiên: 'vàng miếng SJC', 'vàng miếng SJC tại PNJ', 'nhẫn 9999 DOJI'."""
-    brand, product = key.split("/")
+    """Tên đọc tự nhiên: 'vàng miếng SJC', 'vàng miếng SJC tại PNJ', 'nhẫn 9999 Bảo Tín Mạnh Hải'."""
+    code, product = key.split("/")
+    brand = BRAND_NAMES.get(code, code)
     if product == "mieng":
-        return "vàng miếng SJC" if brand == "SJC" else f"vàng miếng SJC tại {brand}"
+        return "vàng miếng SJC" if code == "SJC" else f"vàng miếng SJC tại {brand}"
     return f"nhẫn 9999 {brand}"
 
 
@@ -132,8 +136,9 @@ def parse_giavang_org(raw: bytes) -> list[Quote]:
         for row in re.findall(r"<tr[^>]*>(.*?)</tr>", table.group(0), re.S):
             cells = [_text(c) for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S)]
             # Ô "Khu vực" dùng rowspan nên chỉ có ở dòng đầu của mỗi khu vực.
-            brand, buy, sell = cells[-3:] if len(cells) in (3, 4) else ("", "", "")
-            if brand not in ("SJC", "PNJ", "DOJI") or brand in seen:
+            name, buy, sell = cells[-3:] if len(cells) in (3, 4) else ("", "", "")
+            brand = BRAND_CODES.get(name)
+            if brand is None or brand in seen:
                 continue
             digits_buy, digits_sell = re.sub(r"\D", "", buy), re.sub(r"\D", "", sell)
             if not digits_buy or not digits_sell:

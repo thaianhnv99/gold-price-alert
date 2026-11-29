@@ -2,8 +2,9 @@
 
 Every price message has the same shape, so the eye learns where to look:
   headline        the line the phone notification shows
-  context         when, and what ▲/▼ is compared against
-  price board     <pre> table like a gold shop board; a ▲/▼ line appears only under a price that moved
+  context         when, and what the changes are compared against
+  price board     one <pre> table per product like a gold shop board; a price that moved gets ▲/▼
+                  at the end of its row and a +/- line under it
   facts           unit, SJC bar spread, world price, freshness warnings
   details         sources, source errors and settings, folded in an expandable quote
 """
@@ -14,16 +15,19 @@ from datetime import datetime
 from html import escape
 from typing import TYPE_CHECKING
 
-from sources import KEYS, MAIN_KEY, VN_TZ, Snapshot, label
+from sources import BRAND_NAMES, KEYS, MAIN_KEY, VN_TZ, Snapshot, label
 
 if TYPE_CHECKING:
     from policy import Config, PriceLimit
 
 WEEKDAYS = ["thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật"]
-BRANDS = ["SJC", "PNJ", "DOJI"]
-SECTIONS = [("mieng", "Vàng miếng"), ("nhan", "Nhẫn 9999")]
-# Bảng rộng 4 + 12 + 13 = 29 ký tự để không bị xuống dòng trên màn hình điện thoại.
-BRAND_W, NUM_W = 4, 12
+BRANDS = ["SJC", "PNJ", "DOJI", "BTMH"]
+SECTIONS = [("mieng", "Vàng miếng SJC"), ("nhan", "Nhẫn 9999")]
+# Bảng rộng 5 + 13 + 13 = 31 ký tự, thêm " ▲" ở cuối dòng có đổi giá, vẫn vừa màn hình điện thoại.
+# Trong <pre> chỉ dùng ký tự ASCII/Latin-1 (như á, ã): font chữ đều của Telegram trên một số máy
+# không có chữ có dấu như ế, ẫ hay ký hiệu ▲/▼, máy mượn font khác có độ rộng khác nên lệch cột.
+# ▲/▼ chỉ đứng ở cuối dòng, nơi không còn gì phía sau để bị đẩy lệch.
+BRAND_W, NUM_W = 5, 13
 # Giờ đi kèm mỗi nguồn có ý nghĩa khác nhau, nên ghi rõ để người đọc biết giá mới tới đâu.
 TIME_LABELS = {"PNJ": "bảng giá lúc", "giavang.org": "lấy lúc", "vnappmob": "cập nhật lúc",
                "gold-api.com": "cập nhật lúc"}
@@ -52,10 +56,9 @@ def since(earlier: datetime, now: datetime) -> str:
     return f"{earlier:%H:%M}" if earlier.date() == now.astimezone(VN_TZ).date() else when(earlier)
 
 
-def mark(now: int, before: int) -> str:
-    """Ô thay đổi trong bảng: '▲500.000', '▼300.000', hoặc trống nếu không đổi."""
-    delta = now - before
-    return f"{'▲' if delta > 0 else '▼'}{money(abs(delta))}" if delta else ""
+def signed(delta: int) -> str:
+    """Ô thay đổi trong bảng: '+500.000', '-300.000', hoặc trống nếu không đổi."""
+    return f"{'+' if delta > 0 else '-'}{money(abs(delta))}" if delta else ""
 
 
 def moved(now: int, before: int) -> str:
@@ -72,23 +75,23 @@ def limit_text(limit: PriceLimit) -> str:
 
 
 def board(snap: Snapshot, base: dict[str, list[int]] | None = None) -> str:
-    lines: list[str] = []
+    blocks = []
     for product, title in SECTIONS:
         keys = [f"{b}/{product}" for b in BRANDS if f"{b}/{product}" in snap.quotes]
         if not keys:
             continue
-        if lines:
-            lines.append("")
-        lines.append(f"{title:<{BRAND_W + NUM_W - 3}}Mua{'Bán':>{NUM_W + 1}}")
+        rows = [f"{'Hãng':<{BRAND_W}}{'Mua':>{NUM_W}}{'Bán':>{NUM_W}}"]
         for key in keys:
             q = snap.quotes[key]
-            lines.append(f"{key.split('/')[0]:<{BRAND_W}}{money(q.buy):>{NUM_W}}{money(q.sell):>{NUM_W + 1}}")
             prev = (base or {}).get(key)
-            if prev:
-                buy, sell = mark(q.buy, prev[0]), mark(q.sell, prev[1])
-                if buy or sell:
-                    lines.append(f"{'':<{BRAND_W}}{buy:>{NUM_W}}{sell:>{NUM_W + 1}}")
-    return f"<pre>{escape(chr(10).join(lines))}</pre>" if lines else ""
+            d_buy, d_sell = (q.buy - prev[0], q.sell - prev[1]) if prev else (0, 0)
+            row = f"{key.split('/')[0]:<{BRAND_W}}{money(q.buy):>{NUM_W}}{money(q.sell):>{NUM_W}}"
+            trend = d_sell or d_buy
+            rows.append(row + (" ▲" if trend > 0 else " ▼" if trend < 0 else ""))
+            if d_buy or d_sell:
+                rows.append(f"{'':<{BRAND_W}}{signed(d_buy):>{NUM_W}}{signed(d_sell):>{NUM_W}}")
+        blocks.append(f"<b>{title}</b>\n<pre>{escape(chr(10).join(rows))}</pre>")
+    return "\n\n".join(blocks)
 
 
 def _changed(snap: Snapshot, base: dict[str, list[int]]) -> bool:
@@ -100,6 +103,9 @@ def _facts(snap: Snapshot, extra: list[str]) -> str:
     main = snap.quotes.get(MAIN_KEY)
     if main:
         lines.append(f"Chênh mua–bán vàng miếng SJC: {money(main.spread)}")
+    codes = sorted({k.split("/")[0] for k in snap.quotes} & set(BRAND_NAMES))
+    if codes:
+        lines.append(", ".join(f"{c}: {BRAND_NAMES[c]}" for c in codes))
     return "\n".join(lines + extra)
 
 
@@ -187,7 +193,7 @@ def render_change(snap: Snapshot, base: dict, moves: list[tuple[str, str, int]],
         if others:
             head.append(escape(f"Cũng đổi từ {money(cfg.change_threshold)} đồng: {', '.join(others)}"))
     base_at = datetime.fromisoformat(base["taken_at"])
-    head.append(f"Lúc {when(snap.taken_at)}, ▲/▼ so với lần báo lúc {since(base_at, snap.taken_at)}")
+    head.append(f"Lúc {when(snap.taken_at)}, so với lần báo lúc {since(base_at, snap.taken_at)}")
     return _compose(head, snap, base["quotes"], base.get("world_usd"))
 
 
@@ -197,7 +203,7 @@ def render_summary(snap: Snapshot, day: dict) -> str:
     main, opened = snap.quotes.get(MAIN_KEY), day["open"].get(MAIN_KEY)
     if main and opened:
         head.append(f"Vàng miếng SJC bán {money(main.sell)}, {moved(main.sell, opened[1])} so với đầu ngày")
-    head.append(f"Chốt lúc {snap.taken_at.astimezone(VN_TZ):%H:%M}, ▲/▼ so với giá đầu ngày")
+    head.append(f"Chốt lúc {snap.taken_at.astimezone(VN_TZ):%H:%M}, so với giá đầu ngày")
     facts = []
     if MAIN_KEY in day["high"]:
         facts.append(f"Giá bán vàng miếng SJC hôm nay: cao nhất {money(day['high'][MAIN_KEY])}, "
@@ -214,7 +220,7 @@ def render_test(snap: Snapshot, cfg: Config, base: dict | None = None) -> str:
     if base:
         base_at = datetime.fromisoformat(base["taken_at"])
         unchanged = "" if _changed(snap, base["quotes"]) else ": giá chưa đổi"
-        head.append(f"▲/▼ so với lần báo lúc {since(base_at, snap.taken_at)}{unchanged}")
+        head.append(f"So với lần báo lúc {since(base_at, snap.taken_at)}{unchanged}")
     else:
         head.append("Chưa có lần báo nào trước đó để so sánh")
     missing = _missing_names(snap)
@@ -226,6 +232,22 @@ def render_test(snap: Snapshot, cfg: Config, base: dict | None = None) -> str:
                 escape(f"Ngưỡng giá: {limits}")]
     return _compose(head, snap, base["quotes"] if base else None,
                     base.get("world_usd") if base else None, details=settings)
+
+
+def render_quiet(snap: Snapshot, base: dict | None, cfg: Config) -> str:
+    """Trả lời khi bạn tự bấm chạy (mode run) mà không có gì đủ ngưỡng để báo."""
+    lines = ["🔕 <b>Chưa có thay đổi cần báo</b>"]
+    main = snap.quotes.get(MAIN_KEY)
+    prev = (base or {}).get("quotes", {}).get(MAIN_KEY)
+    if main and prev:
+        base_at = datetime.fromisoformat(base["taken_at"])
+        lines.append(f"Vàng miếng SJC bán {money(main.sell)}, {moved(main.sell, prev[1])} so với lần báo "
+                     f"lúc {since(base_at, snap.taken_at)}. Bot báo khi giá đổi từ "
+                     f"{money(cfg.change_threshold)} đồng.")
+    elif not main:
+        lines.append("Lần này chưa lấy được giá vàng miếng SJC.")
+    lines.append("Muốn xem cả bảng giá, chạy lại với mode test.")
+    return "\n".join(lines)
 
 
 def render_missing(items: list[str], snap: Snapshot, runs: int) -> str:
