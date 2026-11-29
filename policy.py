@@ -35,7 +35,7 @@ class PriceLimit:
         return price >= self.value if self.op == ">=" else price <= self.value
 
 
-_LIMIT_RE = re.compile(r"^(sjc|pnj|doji)\s+(mieng|nhan)\s+(mua|ban)\s*(>=|<=|>|<)\s*([\d.,\s]+)$")
+_LIMIT_RE = re.compile(r"^(sjc|pnj|doji|btmh)\s+(mieng|nhan)\s+(mua|ban)\s*(>=|<=|>|<)\s*([\d.,\s]+)$")
 
 
 def _ascii(text: str) -> str:

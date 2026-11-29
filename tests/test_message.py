@@ -49,7 +49,7 @@ class BoardTest(unittest.TestCase):
         base = {"SJC/mieng": [131_000_000, 136_000_000], "DOJI/mieng": [131_000_000, 136_000_000],
                 "PNJ/nhan": [127_500_000, 133_700_000]}
         self.assertEqual(message.board(snap, base), (
-            "<b>Vàng miếng SJC</b>\n<pre>"
+            "<b>Vàng miếng</b>\n<pre>"
             "Hãng           Mua          Bán\n"
             "SJC    131.500.000  136.500.000 ▲\n"
             "          +500.000     +500.000\n"
@@ -79,7 +79,7 @@ class RenderTest(unittest.TestCase):
         text = message.render_test(sample(), Config(limits=parse_limits("SJC miếng bán >= 140.000.000")))
         for part in [
             "🔎 <b>Giá vàng lúc 10:07 thứ Hai 30/11</b>",
-            "<b>Vàng miếng SJC</b>",
+            "<b>Vàng miếng</b>",
             "Hãng           Mua          Bán",
             "SJC    131.500.000  136.500.000",
             "Đơn vị: đồng/lượng",
@@ -93,6 +93,13 @@ class RenderTest(unittest.TestCase):
             "Ngưỡng giá: vàng miếng SJC bán ≥ 140.000.000",
         ]:
             self.assertIn(part, text)
+
+    def test_btmh_bar_is_explained(self):
+        snap = sample()
+        snap.quotes["BTMH/mieng"] = Quote("BTMH/mieng", 129_500_000, 134_500_000, "x", NOW)
+        text = message.render_test(snap, Config())
+        self.assertIn("BTMH   129.500.000  134.500.000", text)
+        self.assertIn("BTMH: Bảo Tín Mạnh Hải. Dòng vàng miếng là Kim Gia Bảo 24K (999.9), không phải miếng SJC", text)
 
     def test_first_line_is_the_headline(self):
         self.assertTrue(message.render_test(sample(), Config()).startswith("🔎 <b>Giá vàng lúc"))
@@ -129,7 +136,7 @@ class RenderTest(unittest.TestCase):
 
     def test_status_line_for_logs_has_no_user_limits(self):
         line = message.status_line(sample())
-        self.assertIn("giá 1/7", line)
+        self.assertIn("giá 1/8", line)
         self.assertIn("vnappmob: dữ liệu <cũ>", line)
         self.assertNotIn("140.000.000", line)
 

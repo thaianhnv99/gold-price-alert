@@ -8,6 +8,7 @@
 |--------|------|---------|------|-------------|----------|
 | PNJ `edge-api.pnj.io/.../get-gold-price?zone=00` | JSON nội bộ, không có tài liệu | Giá PNJ (miếng SJC, nhẫn trơn 9999). Ưu tiên 1 | không | high | `sources.parse_pnj` |
 | giavang.org | Scrape HTML tĩnh | Giá SJC, PNJ, DOJI (miếng + nhẫn) và nhẫn 9999 Bảo Tín Mạnh Hải, đơn vị x1000đ/lượng. Ưu tiên 2 | không | high (nguồn duy nhất cho DOJI và Bảo Tín Mạnh Hải) | `sources.parse_giavang_org` |
+| giavang.org `/trong-nuoc/bao-tin-manh-hai/` | Scrape HTML tĩnh | Vàng miếng Kim Gia Bảo 24K (999.9) của Bảo Tín Mạnh Hải (hãng không bán vàng miếng SJC theo baotinmanhhai.vn) | không | low | `sources.parse_giavang_btmh` |
 | vnappmob `/api/v2/gold/sjc` | REST công khai | Dự phòng cho SJC miếng/nhẫn. Ưu tiên 3 | Bearer key miễn phí, xin mới mỗi lần chạy | medium | `sources.parse_vnappmob` |
 | gold-api.com `/price/XAU` | REST công khai | Giá vàng thế giới USD/oz | không | low (thiếu thì chỉ bỏ phần thế giới) | `sources.parse_gold_api` |
 | Vietcombank `pXML.aspx` | XML | Tỷ giá USD bán ra để quy đổi | không | low | `sources.parse_vietcombank_usd` |

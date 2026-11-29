@@ -21,6 +21,7 @@ def fake_fetch(overrides: dict | None = None):
     routes = {
         sources.PNJ_URL: fixture("pnj.json"),
         sources.GIAVANG_URL: fixture("giavang_org.html"),
+        sources.GIAVANG_BTMH_URL: fixture("giavang_org_btmh.html"),
         f"{sources.VNAPPMOB_API}/request_api_key?scope=gold": b'{"results": "k"}',
         f"{sources.VNAPPMOB_API}/v2/gold/sjc": fixture("vnappmob_sjc.json"),
         sources.GOLD_API_URL: fixture("gold_api.json"),
@@ -59,7 +60,6 @@ class ParserTest(unittest.TestCase):
             "SJC/nhan": (130_800_000, 135_800_000),
             "PNJ/nhan": (127_500_000, 133_700_000),
             "DOJI/nhan": (129_500_000, 134_500_000),
-            "BTMH/mieng": (131_000_000, 136_000_000),
             "BTMH/nhan": (129_500_000, 134_500_000),
         })
         self.assertEqual(quotes[0].updated_at, datetime(2026, 11, 29, 9, 20, 22, tzinfo=VN_TZ))
@@ -68,6 +68,16 @@ class ParserTest(unittest.TestCase):
         raw = fixture("giavang_org.html").replace("x1000đ/lượng".encode(), "đ/chỉ".encode())
         with self.assertRaises(SourceError):
             sources.parse_giavang_org(raw)
+
+    def test_giavang_org_skips_sjc_bar_row_for_btmh(self):
+        """BTMH không bán vàng miếng SJC; dòng đó trên giavang.org bị bỏ qua."""
+        keys = {q.key for q in sources.parse_giavang_org(fixture("giavang_org.html"))}
+        self.assertNotIn("BTMH/mieng", keys)
+
+    def test_btmh_page_reads_kim_gia_bao_bar(self):
+        quotes = sources.parse_giavang_btmh(fixture("giavang_org_btmh.html"))
+        self.assertEqual(prices(quotes), {"BTMH/mieng": (129_500_000, 134_500_000)})
+        self.assertEqual(quotes[0].updated_at, datetime(2026, 11, 29, 14, 40, 4, tzinfo=VN_TZ))
 
     def test_vnappmob_reads_bar_and_ring(self):
         quotes = sources.parse_vnappmob(fixture("vnappmob_sjc.json"))
@@ -100,6 +110,7 @@ class FetchSnapshotTest(unittest.TestCase):
         self.assertEqual(snap.quotes["PNJ/nhan"].source, "PNJ")
         self.assertEqual(snap.quotes["SJC/mieng"].source, "giavang.org")
         self.assertEqual(snap.quotes["DOJI/nhan"].source, "giavang.org")
+        self.assertEqual(snap.quotes["BTMH/mieng"].buy, 129_500_000)
         self.assertIn("dữ liệu cũ", snap.errors["vnappmob"])
         self.assertEqual(snap.world.vnd_per_luong, 114_548_000)
         self.assertEqual(snap.premium(), 136_000_000 - 114_548_000)
@@ -126,7 +137,7 @@ class FetchSnapshotTest(unittest.TestCase):
         snap = fetch_snapshot(lambda url, headers=None: (_ for _ in ()).throw(down), now=at("2026-11-29 10:00"))
         self.assertEqual(snap.quotes, {})
         self.assertIsNone(snap.world)
-        self.assertEqual(set(snap.errors), {"PNJ", "giavang.org", "vnappmob", "gold-api.com"})
+        self.assertEqual(set(snap.errors), {"PNJ", "giavang.org", "giavang.org (Bảo Tín Mạnh Hải)", "vnappmob", "gold-api.com"})
 
     def test_missing_exchange_rate_drops_world_only(self):
         snap = fetch_snapshot(fake_fetch({sources.VCB_URL: OSError("503")}), now=at("2026-11-29 10:00"))

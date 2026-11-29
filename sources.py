@@ -21,13 +21,19 @@ OZ_PER_LUONG = 37.5 / 31.1034768
 MAX_AGE = timedelta(hours=2)
 
 MAIN_KEY = "SJC/mieng"
-KEYS = ["SJC/mieng", "SJC/nhan", "PNJ/mieng", "PNJ/nhan", "DOJI/mieng", "DOJI/nhan", "BTMH/nhan"]
+KEYS = ["SJC/mieng", "SJC/nhan", "PNJ/mieng", "PNJ/nhan", "DOJI/mieng", "DOJI/nhan",
+        "BTMH/mieng", "BTMH/nhan"]
 # Tên hãng trên giavang.org -> mã ngắn dùng trong khoá và trong bảng giá.
 BRAND_CODES = {"SJC": "SJC", "PNJ": "PNJ", "DOJI": "DOJI", "Bảo Tín Mạnh Hải": "BTMH"}
 BRAND_NAMES = {"BTMH": "Bảo Tín Mạnh Hải"}
+# Hãng có bán vàng miếng SJC. Bảo Tín Mạnh Hải không có trên bảng giá chính hãng (baotinmanhhai.vn),
+# dù giavang.org vẫn ghi một dòng "Vàng miếng SJC (Cty CP BTMH)"; vàng miếng của họ là Kim Gia Bảo 24K.
+SJC_BAR_BRANDS = {"SJC", "PNJ", "DOJI"}
+BTMH_BAR = "Vàng Kim Gia Bảo 24K (999.9)"
 
 PNJ_URL = "https://edge-api.pnj.io/ecom-frontend/v1/get-gold-price?zone=00"
 GIAVANG_URL = "https://giavang.org/"
+GIAVANG_BTMH_URL = "https://giavang.org/trong-nuoc/bao-tin-manh-hai/"
 VNAPPMOB_API = "https://vapi.vnappmob.com/api"
 GOLD_API_URL = "https://api.gold-api.com/price/XAU"
 VCB_URL = "https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx"
@@ -40,6 +46,8 @@ def label(key: str) -> str:
     code, product = key.split("/")
     brand = BRAND_NAMES.get(code, code)
     if product == "mieng":
+        if code not in SJC_BAR_BRANDS:
+            return f"vàng miếng 9999 {brand}"
         return "vàng miếng SJC" if code == "SJC" else f"vàng miếng SJC tại {brand}"
     return f"nhẫn 9999 {brand}"
 
@@ -117,10 +125,20 @@ def parse_pnj(raw: bytes) -> list[Quote]:
     ]
 
 
+def _giavang_time(html: str) -> datetime | None:
+    m = re.search(r"Cập nhật lúc\s*(\d{1,2}:\d{2}:\d{2}\s+\d{1,2}/\d{1,2}/\d{4})", html)
+    return datetime.strptime(m.group(1), "%H:%M:%S %d/%m/%Y").replace(tzinfo=VN_TZ) if m else None
+
+
+def _check_giavang_unit(html: str, table_start: int, title: str) -> None:
+    unit = html.rfind("Đơn vị:", 0, table_start)
+    if unit == -1 or "x1000đ/lượng" not in html[unit:table_start]:
+        raise SourceError(f"đơn vị bảng '{title}' đã thay đổi")
+
+
 def parse_giavang_org(raw: bytes) -> list[Quote]:
     html = raw.decode("utf-8", "replace")
-    m = re.search(r"Cập nhật lúc\s*(\d{1,2}:\d{2}:\d{2}\s+\d{1,2}/\d{1,2}/\d{4})", html)
-    updated = datetime.strptime(m.group(1), "%H:%M:%S %d/%m/%Y").replace(tzinfo=VN_TZ) if m else None
+    updated = _giavang_time(html)
     headings = [(h.start(), _text(h.group(1)).lower())
                 for h in re.finditer(r"<h[1-6][^>]*>(.*?)</h[1-6]>", html, re.S)]
     quotes = []
@@ -129,16 +147,14 @@ def parse_giavang_org(raw: bytes) -> list[Quote]:
         product = "nhan" if "nhẫn" in title else "mieng" if "miếng" in title else None
         if product is None:
             continue
-        unit = html.rfind("Đơn vị:", 0, table.start())
-        if unit == -1 or "x1000đ/lượng" not in html[unit:table.start()]:
-            raise SourceError(f"đơn vị bảng '{title}' đã thay đổi")
+        _check_giavang_unit(html, table.start(), title)
         seen = set()
         for row in re.findall(r"<tr[^>]*>(.*?)</tr>", table.group(0), re.S):
             cells = [_text(c) for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S)]
             # Ô "Khu vực" dùng rowspan nên chỉ có ở dòng đầu của mỗi khu vực.
             name, buy, sell = cells[-3:] if len(cells) in (3, 4) else ("", "", "")
             brand = BRAND_CODES.get(name)
-            if brand is None or brand in seen:
+            if brand is None or brand in seen or (product == "mieng" and brand not in SJC_BAR_BRANDS):
                 continue
             digits_buy, digits_sell = re.sub(r"\D", "", buy), re.sub(r"\D", "", sell)
             if not digits_buy or not digits_sell:
@@ -147,6 +163,23 @@ def parse_giavang_org(raw: bytes) -> list[Quote]:
             quotes.append(Quote(f"{brand}/{product}", _price(int(digits_buy) * 1000),
                                 _price(int(digits_sell) * 1000), "giavang.org", updated))
     return quotes
+
+
+def parse_giavang_btmh(raw: bytes) -> list[Quote]:
+    """Trang Bảo Tín Mạnh Hải trên giavang.org: bảng từng sản phẩm, lấy vàng miếng Kim Gia Bảo 24K."""
+    html = raw.decode("utf-8", "replace")
+    table = re.search(r"<table.*?</table>", html, re.S)
+    if table is None:
+        return []
+    _check_giavang_unit(html, table.start(), "Bảo Tín Mạnh Hải")
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", table.group(0), re.S):
+        cells = [_text(c) for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S)]
+        if len(cells) == 3 and cells[0] == BTMH_BAR:
+            buy, sell = re.sub(r"\D", "", cells[1]), re.sub(r"\D", "", cells[2])
+            if buy and sell:
+                return [Quote("BTMH/mieng", _price(int(buy) * 1000), _price(int(sell) * 1000),
+                              "giavang.org", _giavang_time(html))]
+    return []
 
 
 def parse_vnappmob(raw: bytes) -> list[Quote]:
@@ -191,6 +224,10 @@ def _load_giavang_org(fetch: Fetch) -> list[Quote]:
     return parse_giavang_org(fetch(GIAVANG_URL))
 
 
+def _load_giavang_btmh(fetch: Fetch) -> list[Quote]:
+    return parse_giavang_btmh(fetch(GIAVANG_BTMH_URL))
+
+
 def _load_vnappmob(fetch: Fetch) -> list[Quote]:
     key = json.loads(fetch(f"{VNAPPMOB_API}/request_api_key?scope=gold"))["results"]
     return parse_vnappmob(fetch(f"{VNAPPMOB_API}/v2/gold/sjc", {"Authorization": f"Bearer {key}"}))
@@ -201,6 +238,7 @@ def _load_vnappmob(fetch: Fetch) -> list[Quote]:
 SOURCES: list[tuple[str, Callable[[Fetch], list[Quote]], timedelta | None]] = [
     ("PNJ", _load_pnj, None),
     ("giavang.org", _load_giavang_org, MAX_AGE),
+    ("giavang.org (Bảo Tín Mạnh Hải)", _load_giavang_btmh, MAX_AGE),
     ("vnappmob", _load_vnappmob, MAX_AGE),
 ]
 

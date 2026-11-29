@@ -11,6 +11,7 @@ BASE = {
     "PNJ/nhan": (127_500_000, 133_700_000),
     "DOJI/mieng": (131_000_000, 136_000_000),
     "DOJI/nhan": (129_500_000, 134_500_000),
+    "BTMH/mieng": (129_500_000, 134_500_000),
     "BTMH/nhan": (129_500_000, 134_500_000),
 }
 
@@ -173,6 +174,9 @@ class ParseLimitsTest(unittest.TestCase):
             "SJC/nhan buy <= 128000000",
             "PNJ/nhan sell >= 135000000",
         ])
+
+    def test_btmh_bar(self):
+        self.assertEqual(parse_limits("BTMH miếng bán >= 135.000.000")[0].key, "BTMH/mieng")
 
     def test_empty_means_no_limits(self):
         self.assertEqual(parse_limits(""), ())

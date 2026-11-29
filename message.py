@@ -15,14 +15,14 @@ from datetime import datetime
 from html import escape
 from typing import TYPE_CHECKING
 
-from sources import BRAND_NAMES, KEYS, MAIN_KEY, VN_TZ, Snapshot, label
+from sources import BRAND_NAMES, BTMH_BAR, KEYS, MAIN_KEY, SJC_BAR_BRANDS, VN_TZ, Snapshot, label
 
 if TYPE_CHECKING:
     from policy import Config, PriceLimit
 
 WEEKDAYS = ["thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật"]
 BRANDS = ["SJC", "PNJ", "DOJI", "BTMH"]
-SECTIONS = [("mieng", "Vàng miếng SJC"), ("nhan", "Nhẫn 9999")]
+SECTIONS = [("mieng", "Vàng miếng"), ("nhan", "Nhẫn 9999")]
 # Bảng rộng 5 + 13 + 13 = 31 ký tự, thêm " ▲" ở cuối dòng có đổi giá, vẫn vừa màn hình điện thoại.
 # Trong <pre> chỉ dùng ký tự ASCII/Latin-1 (như á, ã): font chữ đều của Telegram trên một số máy
 # không có chữ có dấu như ế, ẫ hay ký hiệu ▲/▼, máy mượn font khác có độ rộng khác nên lệch cột.
@@ -103,9 +103,11 @@ def _facts(snap: Snapshot, extra: list[str]) -> str:
     main = snap.quotes.get(MAIN_KEY)
     if main:
         lines.append(f"Chênh mua–bán vàng miếng SJC: {money(main.spread)}")
-    codes = sorted({k.split("/")[0] for k in snap.quotes} & set(BRAND_NAMES))
-    if codes:
-        lines.append(", ".join(f"{c}: {BRAND_NAMES[c]}" for c in codes))
+    for code in sorted({k.split("/")[0] for k in snap.quotes} & set(BRAND_NAMES)):
+        note = f"{code}: {BRAND_NAMES[code]}"
+        if f"{code}/mieng" in snap.quotes and code not in SJC_BAR_BRANDS:
+            note += f". Dòng vàng miếng là {BTMH_BAR.removeprefix('Vàng ')}, không phải miếng SJC"
+        lines.append(note)
     return "\n".join(lines + extra)
 
 
