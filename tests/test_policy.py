@@ -216,6 +216,46 @@ class DailySummaryTest(unittest.TestCase):
         self.assertEqual(d.state["day"]["alerts"], 0)
 
 
+class MorningBoardTest(unittest.TestCase):
+    def test_board_once_at_first_run_from_9h(self):
+        run = RunSequence()
+        run(snap("2026-11-30 09:00"))
+        run(snap("2026-11-30 18:00", shift=100_000))
+        self.assertEqual(kinds(run(snap("2026-12-01 08:45", shift=100_000))), [])
+        d = run(snap("2026-12-01 09:00", shift=100_000))
+        self.assertEqual(kinds(d), ["morning"])
+        lines = d.messages[0].text.splitlines()
+        self.assertEqual(lines[:3], ["☀️ <b>Giá vàng đầu ngày thứ Ba 01/12</b>",
+                                     "Vàng miếng SJC bán 136.100.000, tăng 100.000",
+                                     "Lúc 09:00, so với lần báo lúc 09:00 thứ Hai 30/11"])
+        self.assertIn("SJC    131.100.000  136.100.000 ▲", d.messages[0].text)
+        self.assertEqual(d.state["baseline"]["quotes"]["SJC/mieng"], [131_100_000, 136_100_000])
+        self.assertEqual(d.state["day"]["alerts"], 0)
+        self.assertEqual(kinds(run(snap("2026-12-01 09:15", shift=100_000))), [])
+
+    def test_big_move_in_the_morning_is_one_message(self):
+        run = RunSequence(with_limits("SJC miếng bán >= 136.500.000"))
+        run(snap("2026-11-30 09:00"))
+        d = run(snap("2026-12-01 09:00", shift=500_000))
+        self.assertEqual(kinds(d), ["morning"])
+        self.assertTrue(d.messages[0].text.startswith("🚨 <b>Vàng miếng SJC bán 136.500.000, đã lên tới ngưỡng"))
+        self.assertIn("Vàng miếng SJC bán 136.500.000, tăng 500.000", d.messages[0].text)
+        self.assertEqual(d.state["day"]["alerts"], 1)
+        self.assertEqual(kinds(run(snap("2026-12-01 09:15", shift=500_000))), [])
+
+    def test_late_start_still_gets_the_board_but_not_after_18h(self):
+        run = RunSequence()
+        run(snap("2026-11-30 09:00"))
+        self.assertEqual(kinds(run(snap("2026-12-01 11:30"))), ["morning"])
+        self.assertEqual(kinds(run(snap("2026-12-02 18:00"))), ["summary"])
+
+    def test_no_board_without_prices(self):
+        run = RunSequence()
+        run(snap("2026-11-30 09:00"))
+        self.assertEqual(kinds(run(Snapshot(at("2026-12-01 09:00"), {}, None, {}))), [])
+        self.assertEqual(kinds(run(snap("2026-12-01 09:15"))), ["morning"])
+
+
 class MissingDataTest(unittest.TestCase):
     def test_warn_after_two_misses_then_recover(self):
         run = RunSequence()

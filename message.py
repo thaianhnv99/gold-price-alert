@@ -199,6 +199,20 @@ def render_change(snap: Snapshot, base: dict, moves: list[tuple[str, str, int]],
     return _compose(head, snap, base["quotes"], base.get("world_usd"))
 
 
+def render_morning(snap: Snapshot, base: dict, hits: list[PriceLimit]) -> str:
+    """Bảng giá đầu ngày, so với lần báo trước (thường là tổng kết hôm qua)."""
+    now = snap.taken_at.astimezone(VN_TZ)
+    head = [_banner(h, snap) for h in hits]
+    head.append(f"☀️ <b>Giá vàng đầu ngày {WEEKDAYS[now.weekday()]} {now:%d/%m}</b>")
+    main, prev = snap.quotes.get(MAIN_KEY), base["quotes"].get(MAIN_KEY)
+    if main:
+        head.append(f"{cap(label(MAIN_KEY))} bán {money(main.sell)}"
+                    + (f", {moved(main.sell, prev[1])}" if prev else ""))
+    base_at = datetime.fromisoformat(base["taken_at"])
+    head.append(f"Lúc {now:%H:%M}, so với lần báo lúc {since(base_at, snap.taken_at)}")
+    return _compose(head, snap, base["quotes"], base.get("world_usd"))
+
+
 def render_summary(snap: Snapshot, day: dict) -> str:
     date = datetime.fromisoformat(day["date"])
     head = [f"🗓 <b>Tổng kết giá vàng {WEEKDAYS[date.weekday()]} {date:%d/%m/%Y}</b>"]

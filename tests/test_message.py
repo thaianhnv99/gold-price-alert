@@ -168,6 +168,38 @@ class TestModeTest(unittest.TestCase):
         self.assertIn("+500.000", sent[0])
 
 
+class ScheduledModeTest(unittest.TestCase):
+    """Mode auto (cron-job.org gọi workflow_dispatch) chạy như lịch của GitHub: im lặng khi không có gì để báo."""
+
+    def run_mode(self, mode: str) -> tuple[list[str], dict]:
+        state = {"version": 2,
+                 "baseline": {"taken_at": "2026-11-30T09:00:00+07:00",
+                              "quotes": {"SJC/mieng": [131_500_000, 136_500_000]}},
+                 "day": {"date": "2026-11-30", "open": {}, "high": {}, "low": {}, "alerts": 0,
+                         "morning_sent": True, "summary_sent": False, "world_open": None}}
+        sent = []
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "gold_state.json"
+            path.write_text(json.dumps(state), encoding="utf-8")
+            with mock.patch.object(gold, "STATE_PATH", path), \
+                 mock.patch.object(gold, "fetch_snapshot", sample), \
+                 mock.patch.object(gold, "send", sent.append), \
+                 mock.patch.dict(os.environ, {"PRICE_ALERTS": "", "CHANGE_THRESHOLD": "", "LAST_COMMIT_AT": ""}), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                gold.main(["gold.py", mode])
+            return sent, json.loads(path.read_text(encoding="utf-8"))
+
+    def test_auto_is_silent_and_saves_state(self):
+        sent, state = self.run_mode("auto")
+        self.assertEqual(sent, [])
+        self.assertEqual(state["day"]["open"]["SJC/mieng"], [131_500_000, 136_500_000])
+
+    def test_run_replies_even_when_quiet(self):
+        sent, _ = self.run_mode("run")
+        self.assertEqual(len(sent), 1)
+        self.assertIn("Chưa có thay đổi cần báo", sent[0])
+
+
 class ConfigTest(unittest.TestCase):
     def test_defaults_when_blank(self):
         cfg = gold.load_config({"PRICE_ALERTS": "", "CHANGE_THRESHOLD": ""})

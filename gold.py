@@ -1,6 +1,7 @@
 """Gold price alert bot.
 
-    python gold.py [run]    chạy thật: so với state, gửi Telegram, lưu state
+    python gold.py [auto]   chạy theo lịch: so với state, gửi Telegram nếu có tin, lưu state
+    python gold.py run      như auto, nhưng không có gì để báo thì vẫn trả lời một tin ngắn
     python gold.py test     gửi bảng giá hiện tại kèm ▲/▼ so với lần báo trước (chỉ đọc state)
     python gold.py preview  in ra màn hình những gì sẽ gửi, không gửi, không lưu state
 """
@@ -20,7 +21,7 @@ from policy import Config, decide, last_alert, parse_limits
 from sources import fetch_snapshot
 
 STATE_PATH = Path(os.environ.get("STATE_PATH", "state/gold_state.json"))
-MODES = ("", "run", "test", "preview")
+MODES = ("", "auto", "run", "test", "preview")
 
 
 def _amount(env: dict, name: str) -> int | None:
@@ -70,7 +71,7 @@ def send(text: str) -> None:
 def main(argv: list[str]) -> None:
     mode = argv[1] if len(argv) > 1 else ""
     if mode not in MODES:
-        sys.exit(f"mode không hợp lệ: {mode!r} (dùng: test, run, preview hoặc để trống)")
+        sys.exit(f"mode không hợp lệ: {mode!r} (dùng: auto, run, test, preview hoặc để trống)")
 
     try:
         cfg = load_config()
@@ -85,7 +86,8 @@ def main(argv: list[str]) -> None:
         send(test_text)
         return
 
-    # Mode "run" chỉ đến từ nút Run workflow; lịch tự động chạy với mode trống.
+    # Mode "run" chỉ đến từ nút Run workflow. Lịch của GitHub chạy với mode trống, bộ hẹn giờ bên ngoài
+    # (cron-job.org) gọi workflow_dispatch với mode "auto": cả hai đều im lặng khi không có gì để báo.
     decision = decide(snap, state, cfg, manual=mode == "run")
     if not decision.messages:
         print("Không có tin nào cần gửi lần này.")

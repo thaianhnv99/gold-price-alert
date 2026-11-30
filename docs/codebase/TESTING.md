@@ -18,7 +18,7 @@ python gold.py preview                        # kiểm tra thủ công với ngu
 ### 2) Test Layout
 
 - `tests/test_sources.py`: parser với fixture thật, thứ tự ưu tiên, fallback, mọi nguồn cùng chết.
-- `tests/test_policy.py`: chuỗi lần chạy theo thời gian (thay đổi cộng dồn, ngưỡng giá, tổng kết 18:00, sang ngày mới, thiếu dữ liệu rồi phục hồi, keepalive).
+- `tests/test_policy.py`: chuỗi lần chạy theo thời gian (thay đổi cộng dồn, ngưỡng giá, bảng giá đầu ngày, tổng kết 18:00, sang ngày mới, thiếu dữ liệu rồi phục hồi, keepalive).
 - `tests/test_message.py`: định dạng số và giờ, các trường bắt buộc trong tin, escape HTML, parse config.
 - `tests/fixtures/`: response thật lấy ngày 29/11/2026 (giavang.org đã cắt chỉ còn h1 và 2 bảng).
 

@@ -14,6 +14,8 @@
 
 **Freshness note**: dòng ⚠️ trong tin khi giá PNJ trên giavang.org khác với bảng giá gốc của PNJ, tức là giá SJC/DOJI lấy từ giavang.org có thể chưa cập nhật.
 
+**Morning board**: bảng giá đầu ngày ở lần chạy đầu tiên từ 9:00 (trước 18:00), so với lần báo trước. Nếu cùng lúc có biến động hay chạm ngưỡng thì gộp vào tin này.
+
 **Daily summary**: tin tổng kết ở lần chạy đầu tiên từ 18:00, gồm giá mở cửa/chốt, cao/thấp trong ngày và số cảnh báo đã gửi.
 
 **Premium**: giá bán vàng miếng SJC trừ giá thế giới quy đổi ra đồng/lượng (USD/oz × 1,20565 × tỷ giá bán của Vietcombank).

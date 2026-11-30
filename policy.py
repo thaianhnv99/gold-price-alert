@@ -67,6 +67,7 @@ class Config:
     change_threshold: int = 200_000
     change_keys: tuple[str, ...] = (MAIN_KEY,)
     limits: tuple[PriceLimit, ...] = ()
+    morning_at: time = time(9, 0)
     summary_at: time = time(18, 0)
     missing_runs: int = 2
     last_commit_at: datetime | None = None
@@ -112,7 +113,7 @@ def _roll_day(st: dict, snap: Snapshot, current: dict[str, list[int]]) -> None:
     day = st.get("day")
     if not day or day.get("date") != today:
         day = st["day"] = {"date": today, "open": {}, "high": {}, "low": {},
-                           "alerts": 0, "summary_sent": False, "world_open": None}
+                           "alerts": 0, "morning_sent": False, "summary_sent": False, "world_open": None}
     for key, (buy, sell) in current.items():
         day["open"].setdefault(key, [buy, sell])
         day["high"][key] = max(day["high"].get(key, sell), sell)
@@ -170,8 +171,10 @@ def _price(st: dict, snap: Snapshot, current: dict[str, list[int]], cfg: Config)
         "quotes": {**(base or {}).get("quotes", {}), **current},
         "world_usd": snap.world.usd_per_oz if snap.world else (base or {}).get("world_usd"),
     }
+    day = st["day"]
     if base is None:
         st["baseline"] = new_base
+        day["morning_sent"] = True  # tin bắt đầu theo dõi đã là một bảng giá
         return [Message("start", message.render_start(snap, hits, cfg))]
 
     moves = []
@@ -181,13 +184,19 @@ def _price(st: dict, snap: Snapshot, current: dict[str, list[int]], cfg: Config)
                 delta = current[key][i] - base["quotes"][key][i]
                 if abs(delta) >= cfg.change_threshold:
                     moves.append((key, side, delta))
-    if not moves and not hits:
+    # Bảng giá đầu ngày gửi ở lần chạy đầu tiên từ 9:00 (trước giờ tổng kết). Nếu cùng lúc có biến động
+    # hay chạm ngưỡng thì gộp vào bảng này, để sáng chỉ nhận một tin.
+    morning = not day.get("morning_sent") and cfg.morning_at <= snap.taken_at.time() < cfg.summary_at
+    if not moves and not hits and not morning:
         return []
 
-    text = message.render_change(snap, base, moves, hits, cfg)
     st["baseline"] = new_base
-    st["day"]["alerts"] += 1
-    return [Message("change", text)]
+    if moves or hits:
+        day["alerts"] += 1
+    if morning:
+        day["morning_sent"] = True
+        return [Message("morning", message.render_morning(snap, base, hits))]
+    return [Message("change", message.render_change(snap, base, moves, hits, cfg))]
 
 
 def _summary(st: dict, snap: Snapshot, cfg: Config) -> list[Message]:

@@ -9,7 +9,7 @@
 - Primary constraints:
   1. Không có server hay DB: state là một file JSON, được giữ giữa các lần chạy bằng actions/cache.
   2. Chạy trên runner GitHub: nguồn giá phải truy cập được từ IP nước ngoài.
-  3. Lịch chạy của GitHub có thể trễ hoặc bị bỏ lỡ khi tải cao (theo tài liệu GitHub), nên tổng kết ngày dùng "lần chạy đầu tiên từ 18:00" chứ không đòi chạy đúng 18:00, và lịch có thêm lần 18:15, 18:30 để dự phòng khi lần 18:00 bị bỏ.
+  3. Lịch chạy của GitHub có thể trễ hoặc bị bỏ lỡ khi tải cao (theo tài liệu GitHub), nên tổng kết ngày dùng "lần chạy đầu tiên từ 18:00" chứ không đòi chạy đúng 18:00, và lịch có thêm lần 18:15, 18:30 để dự phòng khi lần 18:00 bị bỏ. Thực tế ngày 29–30/11/2026 lịch của GitHub gần như không chạy, nên cron-job.org gọi `workflow_dispatch` với mode `auto` mỗi 15 phút (9:00–18:45 giờ VN), còn lịch của GitHub giữ lại làm dự phòng.
 
 ### 2) System Flow
 
@@ -19,7 +19,7 @@ cron/dispatch -> cache restore -> gold.main -> sources.fetch_snapshot -> policy.
 
 1. Workflow khôi phục `state/` từ cache mới nhất có tiền tố `gold-state-`.
 2. `fetch_snapshot` thử các nguồn theo thứ tự PNJ → giavang.org → vnappmob. Với mỗi loại vàng, lấy giá đầu tiên không bị cũ quá 2 giờ (PNJ không bị kiểm tra tuổi). Sau đó lấy giá thế giới từ gold-api.com và tỷ giá Vietcombank.
-3. `decide` cập nhật thống kê trong ngày, theo dõi dữ liệu bị thiếu, so với baseline (giá lần báo trước), kiểm tra ngưỡng giá người dùng đặt, rồi quyết định có gửi tổng kết ngày và nhắc keepalive hay không.
+3. `decide` cập nhật thống kê trong ngày, theo dõi dữ liệu bị thiếu, so với baseline (giá lần báo trước), kiểm tra ngưỡng giá người dùng đặt, rồi quyết định có gửi bảng giá đầu ngày, tổng kết ngày và nhắc keepalive hay không.
 4. `gold.main` gửi từng tin rồi ghi state.
 5. Workflow lưu `state/` vào cache với key mới (`gold-state-<run_id>-<attempt>`).
 

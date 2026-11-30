@@ -1,6 +1,8 @@
 name: Gold price
 
 on:
+  # Lịch của GitHub hay bị trễ hoặc bỏ lỡ, nên cron-job.org gọi workflow_dispatch với mode=auto
+  # mỗi 15 phút từ 9:00 đến 18:45 giờ VN. Lịch dưới đây giữ lại làm dự phòng; chạy thừa không gửi trùng tin.
   schedule:
     # 9:00–17:45 giờ VN, mỗi 15 phút (02:00–10:45 UTC), tất cả các ngày kể cả Chủ nhật
     - cron: "*/15 2-10 * * *"
@@ -10,11 +12,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "test = gửi giá hiện tại về Telegram ngay (không đụng state) · run = chạy giống lịch tự động"
+        description: "test = gửi giá hiện tại về Telegram ngay (không đụng state) · run = chạy giống lịch tự động, không có gì để báo vẫn trả lời · auto = dành cho bộ hẹn giờ bên ngoài"
         type: choice
         options:
           - test
           - run
+          - auto
         default: test
 
 permissions:
