@@ -20,7 +20,7 @@
 ### 2) Entry Points
 
 - Main runtime entry: `gold.py` (`if __name__ == "__main__"`, nên import được trong test).
-- Modes: để trống (lịch của GitHub) và `auto` (cron-job.org) là chạy thật, im lặng khi không có gì để báo; `run` như vậy nhưng luôn trả lời; `test`; `preview` (`gold.py:MODES`).
+- Modes: để trống (lịch của GitHub) và `auto` (cron-job.org) là chạy thật, im lặng khi không có gì để báo; `run` như vậy nhưng luôn trả lời; `test`; `demo` gửi một tin báo giá thử với giá cũ giả lập (`policy.demo_state`), không ghi state; `preview` (`gold.py:MODES`).
 - How entry is selected: input `mode` của `workflow_dispatch` được truyền qua env `MODE` (`gold.yml`).
 
 ### 3) Module Boundaries

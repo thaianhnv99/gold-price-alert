@@ -108,6 +108,25 @@ def decide(snap: Snapshot, state: dict, cfg: Config, manual: bool = False) -> De
     return Decision(out, st)
 
 
+def demo_state(snap: Snapshot, state: dict, cfg: Config) -> dict:
+    """State giả cho mode demo: lần báo trước cách đây 15 phút, vàng miếng SJC (hoặc loại đầu tiên lấy được)
+    thấp hơn giá hiện tại đúng change_threshold. decide() trên state này luôn ra một tin báo giá.
+    Bảng giá đầu ngày và tổng kết coi như đã gửi để chỉ còn tin báo giá. State thật không bị đổi."""
+    current = {k: [q.buy, q.sell] for k, q in snap.quotes.items()}
+    if current:
+        key = MAIN_KEY if MAIN_KEY in current else next(iter(current))
+        current[key] = [p - cfg.change_threshold for p in current[key]]
+    real = state if state.get("version") == STATE_VERSION else {}
+    return {
+        "version": STATE_VERSION,
+        "baseline": {"taken_at": (snap.taken_at - timedelta(minutes=15)).isoformat(), "quotes": current,
+                     "world_usd": snap.world.usd_per_oz if snap.world else None},
+        "day": {"date": snap.taken_at.date().isoformat(), "open": {}, "high": {}, "low": {}, "alerts": 0,
+                "morning_sent": True, "summary_sent": True, "world_open": None},
+        "limits": copy.deepcopy(real.get("limits", {})),
+    }
+
+
 def _roll_day(st: dict, snap: Snapshot, current: dict[str, list[int]]) -> None:
     today = snap.taken_at.date().isoformat()
     day = st.get("day")

@@ -1,7 +1,8 @@
+import json
 import unittest
 from datetime import datetime, timedelta
 
-from policy import Config, decide, parse_limits
+from policy import Config, decide, demo_state, parse_limits
 from sources import KEYS, VN_TZ, Quote, Snapshot, World
 
 BASE = {
@@ -268,6 +269,26 @@ class MorningBoardTest(unittest.TestCase):
         run(snap("2026-11-30 09:00"))
         self.assertEqual(kinds(run(Snapshot(at("2026-12-01 09:00"), {}, None, {}))), [])
         self.assertEqual(kinds(run(snap("2026-12-01 09:15"))), ["morning"])
+
+
+class DemoStateTest(unittest.TestCase):
+    def test_always_yields_one_change_alert_and_leaves_state_alone(self):
+        run = RunSequence()
+        run(snap("2026-11-30 09:00"))
+        real = json.dumps(run.state, sort_keys=True)
+        for when in ("2026-11-30 09:15", "2026-12-01 09:00", "2026-11-30 18:30"):
+            s = snap(when)
+            self.assertEqual(kinds(decide(s, demo_state(s, run.state, run.cfg), run.cfg)), ["change"], when)
+        self.assertEqual(json.dumps(run.state, sort_keys=True), real)
+
+    def test_falls_back_to_first_available_type(self):
+        s = snap("2026-11-30 09:15", drop=("SJC/mieng",))
+        d = decide(s, demo_state(s, {}, Config()), Config())
+        self.assertEqual(d.messages[0].text.splitlines()[0], "📈 <b>Nhẫn 9999 SJC bán 135.800.000, tăng 500.000</b>")
+
+    def test_no_prices_means_no_alert(self):
+        s = Snapshot(at("2026-11-30 09:15"), {}, None, {})
+        self.assertEqual(kinds(decide(s, demo_state(s, {}, Config()), Config())), [])
 
 
 class MissingDataTest(unittest.TestCase):

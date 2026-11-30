@@ -200,6 +200,31 @@ class ScheduledModeTest(unittest.TestCase):
         self.assertIn("Chưa có thay đổi cần báo", sent[0])
 
 
+class DemoModeTest(unittest.TestCase):
+    """Mode demo gửi một tin báo giá thử, có ghi rõ là tin thử, và không bao giờ ghi state."""
+
+    def test_sends_marked_change_alert_without_touching_state(self):
+        state = {"version": 2, "baseline": {"taken_at": "2026-11-30T09:00:00+07:00",
+                                            "quotes": {"SJC/mieng": [131_500_000, 136_500_000]}}}
+        sent = []
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "gold_state.json"
+            path.write_text(json.dumps(state), encoding="utf-8")
+            before = path.read_bytes()
+            with mock.patch.object(gold, "STATE_PATH", path), \
+                 mock.patch.object(gold, "fetch_snapshot", sample), \
+                 mock.patch.object(gold, "send", sent.append), \
+                 mock.patch.dict(os.environ, {"PRICE_ALERTS": "", "CHANGE_THRESHOLD": "", "LAST_COMMIT_AT": ""}), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                gold.main(["gold.py", "demo"])
+            self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(len(sent), 1)
+        lines = sent[0].splitlines()
+        self.assertEqual(lines[0], "🧪 <b>Tin thử, giá cũ là giả lập</b>")
+        self.assertIn("📈 <b>Vàng miếng SJC bán 136.500.000, tăng 500.000</b>", sent[0])
+        self.assertIn("+500.000     +500.000", sent[0])
+
+
 class ConfigTest(unittest.TestCase):
     def test_defaults_when_blank(self):
         cfg = gold.load_config({"PRICE_ALERTS": "", "CHANGE_THRESHOLD": ""})

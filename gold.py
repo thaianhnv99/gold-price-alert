@@ -3,6 +3,7 @@
     python gold.py [auto]   chạy theo lịch: so với state, gửi Telegram nếu có tin, lưu state
     python gold.py run      như auto, nhưng không có gì để báo thì vẫn trả lời một tin ngắn
     python gold.py test     gửi bảng giá hiện tại kèm ▲/▼ so với lần báo trước (chỉ đọc state)
+    python gold.py demo     gửi một tin báo giá thử: giá thật, giá cũ giả lập thấp hơn ngưỡng (không đụng state)
     python gold.py preview  in ra màn hình những gì sẽ gửi, không gửi, không lưu state
 """
 
@@ -17,11 +18,11 @@ from datetime import datetime
 from pathlib import Path
 
 import message
-from policy import Config, decide, last_alert, parse_limits
+from policy import Config, decide, demo_state, last_alert, parse_limits
 from sources import fetch_snapshot
 
 STATE_PATH = Path(os.environ.get("STATE_PATH", "state/gold_state.json"))
-MODES = ("", "auto", "run", "test", "preview")
+MODES = ("", "auto", "run", "test", "demo", "preview")
 
 
 def _amount(env: dict, name: str) -> int | None:
@@ -71,7 +72,7 @@ def send(text: str) -> None:
 def main(argv: list[str]) -> None:
     mode = argv[1] if len(argv) > 1 else ""
     if mode not in MODES:
-        sys.exit(f"mode không hợp lệ: {mode!r} (dùng: auto, run, test, preview hoặc để trống)")
+        sys.exit(f"mode không hợp lệ: {mode!r} (dùng: auto, run, test, demo, preview hoặc để trống)")
 
     try:
         cfg = load_config()
@@ -84,6 +85,13 @@ def main(argv: list[str]) -> None:
     test_text = message.render_test(snap, cfg, last_alert(state))
     if mode == "test":
         send(test_text)
+        return
+    if mode == "demo":
+        messages = decide(snap, demo_state(snap, state, cfg), cfg).messages
+        if not messages:
+            print("Không lấy được giá nào nên không gửi được tin thử.")
+        for m in messages:
+            send(message.render_demo(m.text, cfg))
         return
 
     # Mode "run" chỉ đến từ nút Run workflow. Lịch của GitHub chạy với mode trống, bộ hẹn giờ bên ngoài

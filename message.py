@@ -277,6 +277,13 @@ def render_quiet(snap: Snapshot, base: dict | None, cfg: Config) -> str:
     return "\n".join(lines)
 
 
+def render_demo(text: str, cfg: Config) -> str:
+    """Tin của mode demo: dòng đầu nói rõ là tin thử để không bị nhầm với biến động thật."""
+    return (f"🧪 <b>Tin thử, giá cũ là giả lập</b>\n"
+            f"Giá hiện tại là giá thật. Giá ở lần báo trước được giả định thấp hơn {money(cfg.change_threshold)} "
+            f"đồng để xem tin báo giá trông thế nào. Không có biến động thật.\n\n{text}")
+
+
 def render_missing(items: list[str], snap: Snapshot, runs: int) -> str:
     names = ", ".join("giá thế giới" if i == "world" else label(i) for i in items)
     lines = [f"⚠️ <b>Không lấy được {escape(names)}</b>",

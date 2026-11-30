@@ -12,11 +12,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "test = gửi giá hiện tại về Telegram ngay (không đụng state) · run = chạy giống lịch tự động, không có gì để báo vẫn trả lời · auto = dành cho bộ hẹn giờ bên ngoài"
+        description: "test = gửi giá hiện tại về Telegram ngay (không đụng state) · run = chạy giống lịch tự động, không có gì để báo vẫn trả lời · demo = gửi một tin báo giá thử (giá cũ giả lập, không đụng state) · auto = dành cho bộ hẹn giờ bên ngoài"
         type: choice
         options:
           - test
           - run
+          - demo
           - auto
         default: test
 
@@ -60,8 +61,8 @@ jobs:
           python gold.py ${MODE:+"$MODE"}
 
       - name: Lưu state
-        # Chế độ test không ghi state, nên chỉ lưu khi thật sự có file state.
-        if: github.event.inputs.mode != 'test' && hashFiles('state/gold_state.json') != ''
+        # Chế độ test và demo không ghi state, nên không lưu; các chế độ khác chỉ lưu khi thật sự có file state.
+        if: github.event.inputs.mode != 'test' && github.event.inputs.mode != 'demo' && hashFiles('state/gold_state.json') != ''
         uses: actions/cache/save@v4
         with:
           path: state
