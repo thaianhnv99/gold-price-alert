@@ -11,7 +11,7 @@ from unittest import mock
 import gold
 import message
 from policy import Config, parse_limits
-from sources import VN_TZ, Quote, Snapshot, World
+from sources import KEYS, VN_TZ, Quote, Snapshot, World
 
 NOW = datetime(2026, 11, 30, 10, 7, tzinfo=VN_TZ)
 
@@ -89,7 +89,7 @@ class RenderTest(unittest.TestCase):
             "Vàng miếng SJC cao hơn thế giới: 21.952.000 (19,2%)",
             "<blockquote expandable>",
             "giavang.org: lấy lúc 10:07 thứ Hai 30/11",
-            "Báo khi giá vàng miếng SJC đổi từ 200.000 đồng",
+            "Báo khi giá mua hoặc bán của bất kỳ loại vàng nào trong bảng đổi từ 200.000 đồng so với lần báo trước",
             "Ngưỡng giá: vàng miếng SJC bán ≥ 140.000.000",
         ]:
             self.assertIn(part, text)
@@ -205,7 +205,7 @@ class ConfigTest(unittest.TestCase):
         cfg = gold.load_config({"PRICE_ALERTS": "", "CHANGE_THRESHOLD": ""})
         self.assertEqual(cfg.limits, ())
         self.assertEqual(cfg.change_threshold, 200_000)
-        self.assertEqual(cfg.change_keys, ("SJC/mieng",))
+        self.assertEqual(set(cfg.change_keys), set(KEYS))
 
     def test_price_alerts_and_threshold(self):
         cfg = gold.load_config({"PRICE_ALERTS": "SJC miếng bán >= 140.000.000\nSJC nhẫn mua <= 128.000.000",

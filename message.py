@@ -74,6 +74,14 @@ def limit_text(limit: PriceLimit) -> str:
     return f"{label(limit.key)} {side_name(limit.side)} {'≥' if limit.op == '>=' else '≤'} {money(limit.value)}"
 
 
+def watch_rule(cfg: Config) -> str:
+    """Câu mô tả khi nào bot báo giá, theo các loại vàng đang theo dõi."""
+    keys = cfg.change_keys
+    what = ("giá mua hoặc bán của bất kỳ loại vàng nào trong bảng" if set(KEYS) <= set(keys)
+            else "giá " + ", ".join(label(k) for k in keys))
+    return f"{what} đổi từ {money(cfg.change_threshold)} đồng so với lần báo trước"
+
+
 def board(snap: Snapshot, base: dict[str, list[int]] | None = None) -> str:
     blocks = []
     for product, title in SECTIONS:
@@ -175,8 +183,7 @@ def _missing_names(snap: Snapshot) -> list[str]:
 def render_start(snap: Snapshot, hits: list[PriceLimit], cfg: Config) -> str:
     head = [_banner(h, snap) for h in hits]
     head += ["🟢 <b>Bắt đầu theo dõi giá vàng</b>",
-             f"Lúc {when(snap.taken_at)}. Từ giờ bot báo khi giá vàng miếng SJC đổi từ "
-             f"{money(cfg.change_threshold)} đồng."]
+             f"Lúc {when(snap.taken_at)}. Từ giờ bot báo khi {watch_rule(cfg)}."]
     return _compose(head, snap)
 
 
@@ -226,7 +233,7 @@ def render_summary(snap: Snapshot, day: dict) -> str:
                      f"thấp nhất {money(day['low'][MAIN_KEY])}")
     alerts = day.get("alerts", 0)
     facts.append(f"Hôm nay có {alerts} lần báo giá" if alerts
-                 else "Hôm nay giá vàng miếng SJC không đổi tới mức cần báo")
+                 else "Hôm nay giá vàng không đổi tới mức cần báo")
     return _compose(head, snap, day["open"], day.get("world_open"), facts)
 
 
@@ -244,7 +251,7 @@ def render_test(snap: Snapshot, cfg: Config, base: dict | None = None) -> str:
         head.append(escape(f"Chưa lấy được: {', '.join(missing)}"))
     limits = "; ".join(limit_text(lim) for lim in cfg.limits) or "chưa đặt"
     settings = ["", "<b>Cài đặt</b>",
-                f"Báo khi giá vàng miếng SJC đổi từ {money(cfg.change_threshold)} đồng",
+                escape(cap(f"báo khi {watch_rule(cfg)}")),
                 escape(f"Ngưỡng giá: {limits}")]
     return _compose(head, snap, base["quotes"] if base else None,
                     base.get("world_usd") if base else None, details=settings)
@@ -253,15 +260,19 @@ def render_test(snap: Snapshot, cfg: Config, base: dict | None = None) -> str:
 def render_quiet(snap: Snapshot, base: dict | None, cfg: Config) -> str:
     """Trả lời khi bạn tự bấm chạy (mode run) mà không có gì đủ ngưỡng để báo."""
     lines = ["🔕 <b>Chưa có thay đổi cần báo</b>"]
-    main = snap.quotes.get(MAIN_KEY)
-    prev = (base or {}).get("quotes", {}).get(MAIN_KEY)
-    if main and prev:
+    prev = (base or {}).get("quotes", {})
+    # Giá lệch nhiều nhất so với lần báo trước; bằng nhau thì ưu tiên theo thứ tự bảng, giá bán trước.
+    deltas = [(abs(now - prev[k][i]), k, side, now, prev[k][i])
+              for k in cfg.change_keys if k in snap.quotes and k in prev
+              for side, i, now in (("sell", 1, snap.quotes[k].sell), ("buy", 0, snap.quotes[k].buy))]
+    if deltas:
+        _, key, side, now, before = max(deltas, key=lambda d: d[0])
         base_at = datetime.fromisoformat(base["taken_at"])
-        lines.append(f"Vàng miếng SJC bán {money(main.sell)}, {moved(main.sell, prev[1])} so với lần báo "
-                     f"lúc {since(base_at, snap.taken_at)}. Bot báo khi giá đổi từ "
-                     f"{money(cfg.change_threshold)} đồng.")
-    elif not main:
-        lines.append("Lần này chưa lấy được giá vàng miếng SJC.")
+        lines.append(escape(f"{cap(label(key))} {side_name(side)} {money(now)}, {moved(now, before)} so với lần báo "
+                            f"lúc {since(base_at, snap.taken_at)}. Đây là giá lệch nhiều nhất; bot báo khi "
+                            f"một giá lệch từ {money(cfg.change_threshold)} đồng."))
+    elif not snap.quotes:
+        lines.append("Lần này chưa lấy được giá vàng nào.")
     lines.append("Muốn xem cả bảng giá, chạy lại với mode test.")
     return "\n".join(lines)
 

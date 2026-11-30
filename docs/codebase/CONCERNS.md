@@ -43,7 +43,7 @@
 
 ### 6) `[ASK USER]` Questions
 
-Đã trả lời (29/11/2026): ngưỡng thay đổi chỉ áp cho vàng miếng SJC; ngưỡng giá áp được cho cả nhẫn và giá mua (`PRICE_ALERTS`).
+Đã trả lời (29/11/2026, đổi 30/11/2026): ngưỡng thay đổi áp cho mọi loại vàng trong bảng, repo đặt `CHANGE_THRESHOLD=500.000`; ngưỡng giá áp được cho cả nhẫn và giá mua (`PRICE_ALERTS`).
 
 1. [ASK USER] Có muốn được báo cả khi giá **quay về** bên trong ngưỡng không? Hiện tại chỉ báo lúc vượt qua ngưỡng.
 
