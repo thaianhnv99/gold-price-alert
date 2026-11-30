@@ -42,7 +42,7 @@ python gold.py                            # chạy thật
 | Biến | Bắt buộc | Mặc định | Ở đâu trên GitHub |
 |------|----------|----------|-------------------|
 | `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID` | khi gửi tin | — | Secrets |
-| `CHANGE_THRESHOLD` (áp cho mọi loại vàng trong bảng, cả giá mua và bán) | không | 200000 | Variables |
+| `CHANGE_THRESHOLD` (áp cho mọi loại vàng trong bảng, cả giá mua và bán) | không | 500000 | Variables |
 | `PRICE_ALERTS`: mỗi dòng một ngưỡng `<SJC|PNJ|DOJI> <miếng|nhẫn> <mua|bán> <>=|<=> <giá đồng/lượng>`. Sai cú pháp thì job dừng | không | tắt | Variables |
 | `LAST_COMMIT_AT` | không | — | do workflow tự đặt bằng `git log -1 --format=%cI` |
 | `STATE_PATH` | không | `state/gold_state.json` | — |

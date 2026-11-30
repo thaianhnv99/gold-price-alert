@@ -64,7 +64,7 @@ def parse_limits(text: str) -> tuple[PriceLimit, ...]:
 
 @dataclass(frozen=True)
 class Config:
-    change_threshold: int = 200_000
+    change_threshold: int = 500_000
     change_keys: tuple[str, ...] = tuple(KEYS)
     limits: tuple[PriceLimit, ...] = ()
     morning_at: time = time(9, 0)

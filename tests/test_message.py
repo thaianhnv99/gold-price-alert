@@ -89,7 +89,7 @@ class RenderTest(unittest.TestCase):
             "Vàng miếng SJC cao hơn thế giới: 21.952.000 (19,2%)",
             "<blockquote expandable>",
             "giavang.org: lấy lúc 10:07 thứ Hai 30/11",
-            "Báo khi giá mua hoặc bán của bất kỳ loại vàng nào trong bảng đổi từ 200.000 đồng so với lần báo trước",
+            "Báo khi giá mua hoặc bán của bất kỳ loại vàng nào trong bảng đổi từ 500.000 đồng so với lần báo trước",
             "Ngưỡng giá: vàng miếng SJC bán ≥ 140.000.000",
         ]:
             self.assertIn(part, text)
@@ -204,7 +204,7 @@ class ConfigTest(unittest.TestCase):
     def test_defaults_when_blank(self):
         cfg = gold.load_config({"PRICE_ALERTS": "", "CHANGE_THRESHOLD": ""})
         self.assertEqual(cfg.limits, ())
-        self.assertEqual(cfg.change_threshold, 200_000)
+        self.assertEqual(cfg.change_threshold, 500_000)
         self.assertEqual(set(cfg.change_keys), set(KEYS))
 
     def test_price_alerts_and_threshold(self):

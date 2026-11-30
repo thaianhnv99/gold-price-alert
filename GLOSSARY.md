@@ -8,7 +8,7 @@
 
 **Baseline**: Snapshot tại lần báo thay đổi gần nhất. Mức "tăng/giảm so với lần trước" luôn tính so với Baseline, nên những thay đổi nhỏ cộng dồn lại vẫn sẽ được báo.
 
-**Change alert**: tin gửi khi giá mua hoặc bán của **bất kỳ loại vàng nào trong bảng** (4 hãng × miếng/nhẫn) lệch khỏi Baseline từ `CHANGE_THRESHOLD` trở lên (mặc định trong code 200.000đ, repo đặt 500.000đ). Dòng tiêu đề ưu tiên vàng miếng SJC nếu nó cũng đổi.
+**Change alert**: tin gửi khi giá mua hoặc bán của **bất kỳ loại vàng nào trong bảng** (4 hãng × miếng/nhẫn) lệch khỏi Baseline từ `CHANGE_THRESHOLD` trở lên (mặc định 500.000đ). Dòng tiêu đề ưu tiên vàng miếng SJC nếu nó cũng đổi.
 
 **Price limit**: ngưỡng giá do người dùng đặt trong `PRICE_ALERTS`, áp được cho bất kỳ hãng, loại vàng và chiều mua/bán nào, ví dụ `SJC nhẫn mua <= 128.000.000`. Chỉ báo một lần khi giá vượt qua ngưỡng, không báo lại khi giá vẫn đứng ở bên kia ngưỡng.
 

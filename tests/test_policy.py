@@ -56,14 +56,14 @@ class ChangeAlertTest(unittest.TestCase):
     def test_small_moves_accumulate_against_last_alert(self):
         run = RunSequence()
         run(snap("2026-11-30 09:00"))
-        self.assertEqual(kinds(run(snap("2026-11-30 09:15", shift=100_000))), [])
-        d = run(snap("2026-11-30 09:30", shift=200_000))
+        self.assertEqual(kinds(run(snap("2026-11-30 09:15", shift=300_000))), [])
+        d = run(snap("2026-11-30 09:30", shift=500_000))
         self.assertEqual(kinds(d), ["change"])
         first_line = d.messages[0].text.splitlines()[0]
-        self.assertEqual(first_line, "📈 <b>Vàng miếng SJC bán 136.200.000, tăng 200.000</b>")
-        self.assertIn("SJC    131.200.000  136.200.000 ▲\n          +200.000     +200.000", d.messages[0].text)
+        self.assertEqual(first_line, "📈 <b>Vàng miếng SJC bán 136.500.000, tăng 500.000</b>")
+        self.assertIn("SJC    131.500.000  136.500.000 ▲\n          +500.000     +500.000", d.messages[0].text)
         self.assertIn("so với lần báo lúc 09:00", d.messages[0].text)
-        self.assertEqual(kinds(run(snap("2026-11-30 09:45", shift=300_000))), [])
+        self.assertEqual(kinds(run(snap("2026-11-30 09:45", shift=800_000))), [])
 
     def test_drop_is_reported_down(self):
         run = RunSequence()
@@ -73,7 +73,7 @@ class ChangeAlertTest(unittest.TestCase):
         self.assertIn("SJC    130.500.000  135.500.000 ▼\n          -500.000     -500.000", d.messages[0].text)
 
     def test_any_gold_type_triggers_change_alert(self):
-        run = RunSequence(Config(change_threshold=500_000))
+        run = RunSequence()
         run(snap("2026-11-30 09:00"))
         self.assertEqual(kinds(run(snap("2026-11-30 09:15", PNJ_nhan=(127_500_000, 134_100_000),
                                         DOJI_nhan=(129_100_000, 134_500_000)))), [])
@@ -87,7 +87,7 @@ class ChangeAlertTest(unittest.TestCase):
                                         DOJI_nhan=(129_100_000, 134_500_000)))), [])
 
     def test_sjc_bar_leads_when_several_types_move(self):
-        run = RunSequence(Config(change_threshold=500_000))
+        run = RunSequence()
         run(snap("2026-11-30 09:00"))
         d = run(snap("2026-11-30 09:15", BTMH_mieng=(128_500_000, 133_500_000), SJC_mieng=(131_000_000, 136_600_000)))
         lines = d.messages[0].text.splitlines()
@@ -97,9 +97,9 @@ class ChangeAlertTest(unittest.TestCase):
     def test_buy_only_move_leads_with_buy_price(self):
         run = RunSequence()
         run(snap("2026-11-30 09:00"))
-        d = run(snap("2026-11-30 09:15", SJC_mieng=(130_700_000, 136_000_000)))
+        d = run(snap("2026-11-30 09:15", SJC_mieng=(130_500_000, 136_000_000)))
         self.assertEqual(d.messages[0].text.splitlines()[0],
-                         "📉 <b>Vàng miếng SJC mua 130.700.000, giảm 300.000</b>")
+                         "📉 <b>Vàng miếng SJC mua 130.500.000, giảm 500.000</b>")
 
     def test_manual_run_without_change_gets_a_short_reply(self):
         run = RunSequence()
@@ -120,7 +120,7 @@ class ChangeAlertTest(unittest.TestCase):
     def test_manual_run_with_change_sends_only_the_alert(self):
         run = RunSequence()
         run(snap("2026-11-30 09:00"))
-        d = decide(snap("2026-11-30 09:15", shift=300_000), run.state, run.cfg, manual=True)
+        d = decide(snap("2026-11-30 09:15", shift=500_000), run.state, run.cfg, manual=True)
         self.assertEqual(kinds(d), ["change"])
 
     def test_threshold_is_configurable(self):
@@ -208,7 +208,7 @@ class DailySummaryTest(unittest.TestCase):
     def test_summary_once_after_18h_with_day_range(self):
         run = RunSequence()
         run(snap("2026-11-30 09:00"))
-        run(snap("2026-11-30 11:00", shift=400_000))
+        run(snap("2026-11-30 11:00", shift=600_000))
         self.assertNotIn("summary", kinds(run(snap("2026-11-30 17:45", shift=100_000))))
         d = run(snap("2026-11-30 18:00", shift=100_000))
         self.assertEqual(kinds(d), ["summary"])
@@ -216,8 +216,8 @@ class DailySummaryTest(unittest.TestCase):
         self.assertIn("Tổng kết giá vàng thứ Hai 30/11/2026", text)
         self.assertIn("Vàng miếng SJC bán 136.100.000, tăng 100.000 so với đầu ngày", text)
         self.assertIn("SJC    131.100.000  136.100.000 ▲\n          +100.000     +100.000", text)
-        self.assertIn("cao nhất 136.400.000, thấp nhất 136.000.000", text)
-        self.assertIn("Hôm nay có 2 lần báo giá", text)  # 11:00 (+400k) và 17:45 (-300k so với 11:00)
+        self.assertIn("cao nhất 136.600.000, thấp nhất 136.000.000", text)
+        self.assertIn("Hôm nay có 2 lần báo giá", text)  # 11:00 (+600k) và 17:45 (-500k so với 11:00)
         self.assertEqual(kinds(run(snap("2026-11-30 18:15", shift=100_000))), [])
 
     def test_new_day_resets_stats(self):
